@@ -1,0 +1,209 @@
+{
+	"name": "pln_sharepoint_to_odw_raw",
+	"properties": {
+		"description": "Reusable SharePoint ingestion pipeline that retrieves data from configured SharePoint lists via Microsoft Graph API and writes the raw JSON output to the corresponding date-stamped ODW RAW location.",
+		"activities": [
+			{
+				"name": "Set variable Start Time",
+				"type": "SetVariable",
+				"dependsOn": [],
+				"policy": {
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "StartTime",
+					"value": "@utcNow()"
+				}
+			},
+			{
+				"name": "Copy SharePoint List",
+				"type": "Copy",
+				"dependsOn": [
+					{
+						"activity": "Set variable Start Time",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "RestSource",
+						"httpRequestTimeout": "00:01:40",
+						"requestInterval": "00.00:00:00.010",
+						"requestMethod": "GET",
+						"paginationRules": {
+							"AbsoluteUrl": "$['@odata.nextLink']"
+						}
+					},
+					"sink": {
+						"type": "JsonSink",
+						"storeSettings": {
+							"type": "AzureBlobFSWriteSettings"
+						},
+						"formatSettings": {
+							"type": "JsonWriteSettings",
+							"filePattern": "arrayOfObjects"
+						}
+					},
+					"enableStaging": false
+				},
+				"inputs": [
+					{
+						"referenceName": "ds_sharepoint_list",
+						"type": "DatasetReference",
+						"parameters": {
+							"query": "@pipeline().parameters.graph_query"
+						}
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "ds_sharepoint_raw",
+						"type": "DatasetReference",
+						"parameters": {
+							"Directory": {
+								"value": "@concat(pipeline().parameters.source_name, '/', formatDateTime(utcNow(), 'yyyy-MM-dd'))\n",
+								"type": "Expression"
+							},
+							"FileName": "@concat(pipeline().parameters.source_name, '.json')"
+						}
+					}
+				]
+			},
+			{
+				"name": "Record completed pln_sharepoint_to_odw_raw",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "Copy SharePoint List",
+						"dependencyConditions": [
+							"Completed"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "pln_log_to_appins",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true,
+					"parameters": {
+						"Stage": {
+							"value": "@if(\n    equals(activity('Copy SharePoint List').Status, 'Failed'),\n    'Failed',\n    'Success'\n)",
+							"type": "Expression"
+						},
+						"PipelineName": {
+							"value": "@pipeline().Pipeline",
+							"type": "Expression"
+						},
+						"PipelineRunID": {
+							"value": "@pipeline().RunId",
+							"type": "Expression"
+						},
+						"StartTime": {
+							"value": "@variables('StartTime')",
+							"type": "Expression"
+						},
+						"EndTime": {
+							"value": "@utcNow()",
+							"type": "Expression"
+						},
+						"Inserts": {
+							"value": "@if(\n    equals(activity('Copy SharePoint List').Status, 'Failed'),\n    0,\n    activity('Copy SharePoint List').output.rowsCopied\n)",
+							"type": "Expression"
+						},
+						"ErrorMessage": {
+							"value": "@replace(\n    replace(\n        string(activity('Copy SharePoint List')?.Error?.Message),\n        '\"',\n        ''''\n    ),\n    '\\n',\n    ' '\n)",
+							"type": "Expression"
+						},
+						"StatusMessage": {
+							"value": "@if(\n    equals(activity('Copy SharePoint List').Status, 'Failed'),\n    concat('Failed to copy SharePoint list data for ', pipeline().parameters.source_name),\n    concat('Successfully copied SharePoint list data for ', pipeline().parameters.source_name)\n)\n",
+							"type": "Expression"
+						},
+						"PipelineTriggerID": {
+							"value": "@pipeline().parameters.PipelineTriggerId",
+							"type": "Expression"
+						},
+						"PipelineTriggerName": {
+							"value": "@pipeline().parameters.PipelineTriggername",
+							"type": "Expression"
+						},
+						"PipelineTriggerType": {
+							"value": "@pipeline().parameters.PipelineTriggertype",
+							"type": "Expression"
+						},
+						"PipelineTriggeredbyPipelineName": {
+							"value": "@pipeline()?.TriggeredByPipelineName",
+							"type": "Expression"
+						},
+						"PipelineTriggeredbyPipelineRunID": {
+							"value": "@pipeline()?.TriggeredByPipelineRunId",
+							"type": "Expression"
+						},
+						"PipelineExecutionTimeInSec": {
+							"value": "@div(sub(ticks(utcNow()), ticks(variables('StartTime'))), 10000000)",
+							"type": "Expression"
+						},
+						"ActivityType": "Copy SharePoint List Activity",
+						"DurationSeconds": {
+							"value": "@div(sub(ticks(utcNow()), ticks(variables('StartTime'))), 10000000)",
+							"type": "Expression"
+						},
+						"StatusCode": {
+							"value": "@if(\n    equals(activity('Copy SharePoint List').Status, 'Failed'),\n    '500',\n    '200'\n)",
+							"type": "Expression"
+						},
+						"AppInsIKey": {
+							"value": "@pipeline().parameters.apps_insights_ikey",
+							"type": "Expression"
+						}
+					}
+				}
+			}
+		],
+		"parameters": {
+			"source_name": {
+				"type": "string"
+			},
+			"graph_query": {
+				"type": "string"
+			},
+			"apps_insights_ikey": {
+				"type": "string"
+			},
+			"PipelineTriggername": {
+				"type": "string"
+			},
+			"PipelineTriggertype": {
+				"type": "string"
+			},
+			"PipelineTriggerId": {
+				"type": "string"
+			}
+		},
+		"variables": {
+			"StartTime": {
+				"type": "String"
+			}
+		},
+		"folder": {
+			"name": "SharePoint List/Layers/0-raw"
+		},
+		"annotations": []
+	}
+}
