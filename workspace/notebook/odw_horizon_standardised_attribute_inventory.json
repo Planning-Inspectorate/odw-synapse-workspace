@@ -17,7 +17,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "a4124aa0-efdf-4a50-aab4-373f324e4a53"
+				"spark.autotune.trackingId": "4ab6f3dc-62ea-4237-a1cb-196e21367cbd"
 			}
 		},
 		"metadata": {
@@ -167,6 +167,9 @@
 			},
 			{
 				"cell_type": "code",
+				"metadata": {
+					"collapsed": false
+				},
 				"source": [
 					"from pyspark.sql import Row\n",
 					"from pyspark.sql.types import StructType, ArrayType\n",
@@ -504,6 +507,46 @@
 					")"
 				],
 				"execution_count": 2
+			},
+			{
+				"cell_type": "code",
+				"metadata": {
+					"collapsed": false
+				},
+				"source": [
+					"from pyspark.sql import functions as F\n",
+					"\n",
+					"# 1. Totals by ODW database\n",
+					"display(\n",
+					"    output_tables.groupBy(\"database\")\n",
+					"    .agg(\n",
+					"        F.count(\"*\").alias(\"tables\"),\n",
+					"        F.sum(\"top_level_columns\").alias(\"top_level_columns\"),\n",
+					"        F.sum(\"column_paths\").alias(\"all_column_paths\")\n",
+					"    )\n",
+					")\n",
+					"\n",
+					"# 2. Every table and its number of columns\n",
+					"display(\n",
+					"    output_tables.select(\n",
+					"        \"database\",\n",
+					"        \"table_name\",\n",
+					"        \"top_level_columns\",\n",
+					"        \"column_paths\"\n",
+					"    ).orderBy(\"database\", \"table_name\")\n",
+					")\n",
+					"\n",
+					"# 3. All 8,552 column paths, showing their exact locations\n",
+					"display(\n",
+					"    output_all_columns.select(\n",
+					"        \"database\",\n",
+					"        \"table_name\",\n",
+					"        \"column_name\",\n",
+					"        \"data_type\"\n",
+					"    ).orderBy(\"database\", \"table_name\", \"position\")\n",
+					")"
+				],
+				"execution_count": 3
 			}
 		]
 	}
