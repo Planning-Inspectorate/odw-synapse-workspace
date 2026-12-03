@@ -1,0 +1,61 @@
+{
+	"name": "pln_sharepoint_lists_master",
+	"properties": {
+		"description": "Orchestrates ingestion of the configured SharePoint lists by invoking the reusable SharePoint-to-ODW RAW pipeline for each source.",
+		"activities": [
+			{
+				"name": "Process SharePoint Sources",
+				"type": "ForEach",
+				"dependsOn": [],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@variables('SharePointSources')",
+						"type": "Expression"
+					},
+					"isSequential": true,
+					"activities": [
+						{
+							"name": "Execute SharePoint to ODW RAW",
+							"type": "ExecutePipeline",
+							"dependsOn": [],
+							"policy": {
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"pipeline": {
+									"referenceName": "pln_sharepoint_to_odw_raw",
+									"type": "PipelineReference"
+								},
+								"waitOnCompletion": true,
+								"parameters": {
+									"source_name": "@item()"
+								}
+							}
+						}
+					]
+				}
+			}
+		],
+		"variables": {
+			"SharePointSources": {
+				"type": "Array",
+				"defaultValue": [
+					"planning_body_list_sharepoint",
+					"case_officer_teams_sharepoint",
+					"inspector_id_map_sharepoint",
+					"inspector_post_decision_quality_assurance_sharepoint",
+					"high_court_sharepoint"
+				]
+			},
+			"AppInsIKey": {
+				"type": "String"
+			}
+		},
+		"folder": {
+			"name": "utils/Master"
+		},
+		"annotations": []
+	}
+}
