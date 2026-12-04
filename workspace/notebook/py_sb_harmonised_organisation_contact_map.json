@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "a85ba485-93ba-4ae5-b360-feefdd85ebd9"
+				"spark.autotune.trackingId": "c40a2326-a6fd-4aad-b135-5dfc5968ba55"
 			}
 		},
 		"metadata": {
@@ -79,7 +79,7 @@
 					"from datetime import date,datetime\n",
 					"import time"
 				],
-				"execution_count": null
+				"execution_count": 1
 			},
 			{
 				"cell_type": "markdown",
@@ -99,7 +99,7 @@
 				"source": [
 					" %run utils/py_logging_decorator"
 				],
-				"execution_count": null
+				"execution_count": 2
 			},
 			{
 				"cell_type": "markdown",
@@ -119,7 +119,7 @@
 				"source": [
 					"%run utils/py_applicationinsights"
 				],
-				"execution_count": null
+				"execution_count": 3
 			},
 			{
 				"cell_type": "code",
@@ -145,7 +145,7 @@
 					"delete_count = 0\n",
 					"error_message=''"
 				],
-				"execution_count": null
+				"execution_count": 4
 			},
 			{
 				"cell_type": "markdown",
@@ -183,102 +183,29 @@
 					"              AND size(organisations) > 0\n",
 					"        \"\"\")\n",
 					"\n",
-					"        # Explode the organisations array to create one row per organisation\n",
-					"        organisations_exploded = service_bus_data.select(\n",
-					"                   \"id\"\n",
-					"                  ,\"reference\"\n",
-					"                  ,F.explode(\"organisations\").alias(\"org\")\n",
-					"                  ,\"ODTSourceSystem\"\n",
-					"                  ,\"SourceSystemID\"\n",
-					"                  ,\"IngestionDate\"\n",
-					"                  ,\"message_id\"\n",
-					"                  ,\"ValidTo\"\n",
-					"                  ,\"RowID\"\n",
-					"                  ,\"IsActive\"\n",
-					"        )\n",
+					"        passthrough_cols = [\n",
+					"            \"reference\", \"ODTSourceSystem\", \"SourceSystemID\", \"IngestionDate\",\n",
+					"            \"message_id\", \"ValidTo\", \"RowID\", \"IsActive\"\n",
+					"        ]\n",
 					"\n",
-					"        # Extract organisation fields from the struct\n",
-					"        new_data = organisations_exploded.select(\n",
-					"                   \"reference\"\n",
-					"                  ,F.col(\"org.organisationId\").alias(\"organisationId\")\n",
-					"                  ,F.col(\"org.organisationName\").alias(\"organisationName\")\n",
-					"                  ,F.col(\"org.contactRoleType\").alias(\"organisationRoleType\")\n",
-					"                  ,F.col(\"org.organisationAddress\").alias(\"organisationAddress\")\n",
-					"                  ,F.col(\"org.contacts\").alias(\"contacts\")\n",
-					"                  ,\"ODTSourceSystem\"\n",
-					"                  ,\"SourceSystemID\"\n",
-					"                  ,\"IngestionDate\"\n",
-					"                  ,\"message_id\"\n",
-					"                  ,\"ValidTo\"\n",
-					"                  ,\"RowID\"\n",
-					"                  ,\"IsActive\"\n",
-					"        )\n",
-					"\n",
-					"        # Explode organisationAddress array to create one row per organisation-address combination\n",
-					"        new_data = new_data.select(\n",
-					"                   \"reference\"\n",
-					"                  ,\"organisationId\"\n",
-					"                  ,\"organisationName\"\n",
-					"                  ,\"organisationRoleType\"\n",
-					"                  ,F.explode(\"organisationAddress\").alias(\"organisationAddress\")\n",
-					"                  ,\"contacts\"\n",
-					"                  ,\"ODTSourceSystem\"\n",
-					"                  ,\"SourceSystemID\"\n",
-					"                  ,\"IngestionDate\"\n",
-					"                  ,\"message_id\"\n",
-					"                  ,\"ValidTo\"\n",
-					"                  ,\"RowID\"\n",
-					"                  ,\"IsActive\"\n",
-					"        ).filter(\n",
-					"            F.col(\"organisationAddress\").isNotNull()\n",
+					"        # Preserve the existing grain: each non-null address is paired with each non-null contact\n",
+					"        # Inner explosion exclude organisations with missing or empty addresses or contacts\n",
+					"        new_data = service_bus_data.select(\n",
+					"            *passthrough_cols, F.explode(\"organisations\").alias(\"org\")\n",
 					"        ).select(\n",
-					"                   \"reference\"\n",
-					"                  ,\"organisationId\"\n",
-					"                  ,\"organisationName\"\n",
-					"                  ,\"organisationRoleType\"\n",
-					"                  ,F.col(\"organisationAddress.addressId\").alias(\"organisationAddressId\")\n",
-					"                  ,\"contacts\"\n",
-					"                  ,\"ODTSourceSystem\"\n",
-					"                  ,\"SourceSystemID\"\n",
-					"                  ,\"IngestionDate\"\n",
-					"                  ,\"message_id\"\n",
-					"                  ,\"ValidTo\"\n",
-					"                  ,\"RowID\"\n",
-					"                  ,\"IsActive\"\n",
-					"        )\n",
-					"\n",
-					"        # Explode contacts array to create one row per organisation-contact combination\n",
-					"        new_data = new_data.select(\n",
-					"                   \"reference\"\n",
-					"                  ,\"organisationId\"\n",
-					"                  ,\"organisationName\"\n",
-					"                  ,\"organisationRoleType\"\n",
-					"                  ,\"organisationAddressId\"\n",
-					"                  ,F.explode(\"contacts\").alias(\"contact\")\n",
-					"                  ,\"ODTSourceSystem\"\n",
-					"                  ,\"SourceSystemID\"\n",
-					"                  ,\"IngestionDate\"\n",
-					"                  ,\"message_id\"\n",
-					"                  ,\"ValidTo\"\n",
-					"                  ,\"RowID\"\n",
-					"                  ,\"IsActive\"\n",
-					"        ).filter(\n",
-					"            F.col(\"contact\").isNotNull()\n",
-					"        ).select(\n",
-					"                   \"reference\"\n",
-					"                  ,\"organisationId\"\n",
-					"                  ,\"organisationName\"\n",
-					"                  ,\"organisationRoleType\"\n",
-					"                  ,\"organisationAddressId\"\n",
-					"                  ,F.col(\"contact.contactId\").alias(\"contactId\")\n",
-					"                  ,\"ODTSourceSystem\"\n",
-					"                  ,\"SourceSystemID\"\n",
-					"                  ,\"IngestionDate\"\n",
-					"                  ,\"message_id\"\n",
-					"                  ,\"ValidTo\"\n",
-					"                  ,\"RowID\"\n",
-					"                  ,\"IsActive\"\n",
-					"        )\n",
+					"            *passthrough_cols, \"org\",\n",
+					"            F.explode(\"org.organisationAddress\").alias(\"address\")\n",
+					"        ).filter(F.col(\"address\").isNotNull()).select(\n",
+					"            *passthrough_cols, \"org\", \"address\",\n",
+					"            F.explode(\"org.contacts\").alias(\"contact\")\n",
+					"        ).filter(F.col(\"contact\").isNotNull()).select(\n",
+					"            *passthrough_cols,\n",
+					"            F.col(\"org.organisationId\").alias(\"organisationId\"),\n",
+					"            F.col(\"org.organisationName\").alias(\"organisationName\"),\n",
+					"            F.col(\"org.contactRoleType\").alias(\"organisationRoleType\"),\n",
+					"            F.col(\"address.addressId\").alias(\"organisationAddressId\"),\n",
+					"            F.col(\"contact.contactId\").alias(\"contactId\")\n",
+					"        ).alias(\"source\")\n",
 					"\n",
 					"        # Join with address_dim to populate organisation_address_dim_key\n",
 					"        address_dim_data = spark.sql(\"\"\"\n",
@@ -289,31 +216,7 @@
 					"            FROM odw_harmonised_db.address_dim\n",
 					"            WHERE addressType = 'Organisation Address'\n",
 					"              AND IsActive = 'Y'\n",
-					"        \"\"\")\n",
-					"\n",
-					"        # Left join on reference and organisationAddressId matching sourceSuid\n",
-					"        new_data = new_data.join(\n",
-					"            address_dim_data,\n",
-					"            on=[\n",
-					"                new_data.reference == address_dim_data.reference,\n",
-					"                new_data.organisationAddressId == address_dim_data.sourceSuid\n",
-					"            ],\n",
-					"            how=\"left\"\n",
-					"        ).select(\n",
-					"                   new_data.reference\n",
-					"                  ,new_data.organisationId\n",
-					"                  ,new_data.organisationName\n",
-					"                  ,new_data.organisationRoleType\n",
-					"                  ,new_data.contactId\n",
-					"                  ,address_dim_data.address_dim_key.alias(\"organisation_address_dim_key\")\n",
-					"                  ,new_data.ODTSourceSystem\n",
-					"                  ,new_data.SourceSystemID\n",
-					"                  ,new_data.IngestionDate\n",
-					"                  ,new_data.message_id\n",
-					"                  ,new_data.ValidTo\n",
-					"                  ,new_data.RowID\n",
-					"                  ,new_data.IsActive\n",
-					"        )\n",
+					"        \"\"\").alias(\"address_dim\")\n",
 					"\n",
 					"        # Join with casework_fact to populate casework_fact_key\n",
 					"        casework_fact_data = spark.sql(\"\"\"\n",
@@ -322,31 +225,27 @@
 					"                  ,casework_fact_key\n",
 					"            FROM odw_harmonised_db.casework_fact\n",
 					"            WHERE IsActive = 'Y'\n",
-					"        \"\"\")\n",
+					"        \"\"\").alias(\"casework\")\n",
 					"\n",
-					"        # Left join on reference (allows NULLs for unmatched)\n",
 					"        new_data = new_data.join(\n",
+					"            address_dim_data,\n",
+					"            (F.col(\"source.reference\") == F.col(\"address_dim.reference\"))\n",
+					"            & (F.col(\"source.organisationAddressId\") == F.col(\"address_dim.sourceSuid\")),\n",
+					"            \"left\"\n",
+					"        ).join(\n",
 					"            casework_fact_data,\n",
-					"            on=[new_data.reference == casework_fact_data.reference],\n",
-					"            how=\"left\"\n",
+					"            F.col(\"source.reference\") == F.col(\"casework.reference\"),\n",
+					"            \"left\"\n",
 					"        ).select(\n",
-					"                   new_data.reference\n",
-					"                  ,new_data.organisationId\n",
-					"                  ,new_data.organisationName\n",
-					"                  ,new_data.organisationRoleType\n",
-					"                  ,new_data.contactId\n",
-					"                  ,casework_fact_data.casework_fact_key\n",
-					"                  ,new_data.organisation_address_dim_key\n",
-					"                  ,new_data.ODTSourceSystem\n",
-					"                  ,new_data.SourceSystemID\n",
-					"                  ,new_data.IngestionDate\n",
-					"                  ,new_data.message_id\n",
-					"                  ,new_data.ValidTo\n",
-					"                  ,new_data.RowID\n",
-					"                  ,new_data.IsActive\n",
+					"            F.col(\"source.reference\"),\n",
+					"            F.col(\"source.organisationId\"),\n",
+					"            F.col(\"source.organisationName\"),\n",
+					"            F.col(\"source.organisationRoleType\"),\n",
+					"            F.col(\"source.contactId\"),\n",
+					"            F.col(\"casework.casework_fact_key\"),\n",
+					"            F.col(\"address_dim.address_dim_key\").alias(\"organisation_address_dim_key\"),\n",
+					"            *[F.col(f\"source.{col}\") for col in passthrough_cols if col != \"reference\"]\n",
 					"        )\n",
-					"\n",
-					"        print(f\"Successfully extracted {new_data.count()} organisation-contact records.\")\n",
 					"\n",
 					"    except Exception as e:\n",
 					"        error_message = (\n",
@@ -354,9 +253,10 @@
 					"        )\n",
 					"        end_exec_time = datetime.now()\n",
 					"        print(error_message)\n",
-					""
+					"    else:\n",
+					"        print(\"Organisation-contact transformation prepared.\")"
 				],
-				"execution_count": null
+				"execution_count": 5
 			},
 			{
 				"cell_type": "markdown",
@@ -393,7 +293,7 @@
 					"        end_exec_time = datetime.now()\n",
 					"        print(error_message)"
 				],
-				"execution_count": null
+				"execution_count": 6
 			},
 			{
 				"cell_type": "code",
@@ -447,7 +347,7 @@
 					"        end_exec_time = datetime.now()\n",
 					"        print(error_message)"
 				],
-				"execution_count": null
+				"execution_count": 7
 			},
 			{
 				"cell_type": "code",
@@ -465,7 +365,7 @@
 					"            else:\n",
 					"                raise"
 				],
-				"execution_count": null
+				"execution_count": 8
 			},
 			{
 				"cell_type": "markdown",
@@ -530,7 +430,7 @@
 					"        end_exec_time = datetime.now()\n",
 					"        print(error_message)"
 				],
-				"execution_count": null
+				"execution_count": 9
 			},
 			{
 				"cell_type": "code",
@@ -567,7 +467,7 @@
 					"    status_code\n",
 					")"
 				],
-				"execution_count": null
+				"execution_count": 10
 			}
 		]
 	}
