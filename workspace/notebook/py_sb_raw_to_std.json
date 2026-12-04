@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "f55e2a04-a1f9-458c-a811-4a911ef711e9"
+				"spark.autotune.trackingId": "84203309-c9f5-480e-b84d-0136ae1657aa"
 			}
 		},
 		"metadata": {
@@ -312,19 +312,8 @@
 			},
 			{
 				"cell_type": "code",
-				"metadata": {
-					"jupyter": {
-						"source_hidden": false,
-						"outputs_hidden": false
-					},
-					"nteract": {
-						"transient": {
-							"deleting": false
-						}
-					}
-				},
 				"source": [
-					"def dedupe_dataframe(df: DataFrame) -> DataFrame:\n",
+					"def dedupe_dataframe(df: DataFrame, has_rows: bool = None) -> DataFrame:\n",
 					"    \"\"\"\n",
 					"    Dedupes a DataFrame based on certain columns\n",
 					"\n",
@@ -334,20 +323,25 @@
 					"    Returns:\n",
 					"        a deduped DataFrame\n",
 					"    \"\"\"\n",
+					"\n",
 					"    # Handle empty or missing DataFrame\n",
 					"    # Using head(1) instead of rdd.isEmpty() to avoid expensive RDD materialisation\n",
-					"    if df is None or not df.head(1):\n",
+					"    if df is None or (\n",
+					"        not has_rows if has_rows is not None else not df.head(1)\n",
+					"    ):\n",
 					"        logInfo(\"No rows found. Skipping dedupe step\")\n",
 					"        return df\n",
+					"\n",
 					"    # removing duplicates while ignoring the ingestion dates columns\n",
 					"    columns_to_ignore: list = ['expected_to', 'expected_from', 'ingested_datetime']\n",
+					"\n",
 					"    columns_to_consider: list = [c for c in df.columns if c not in columns_to_ignore]\n",
+					"\n",
 					"    if not columns_to_consider:\n",
 					"        logWarning(\"No columns available for dedupe. Returning DataFrame unchanged\")\n",
 					"        return df\n",
 					"\n",
-					"    return df.dropDuplicates(subset=columns_to_consider)\n",
-					""
+					"    return df.dropDuplicates(subset=columns_to_consider)"
 				],
 				"execution_count": null
 			},
@@ -373,6 +367,12 @@
 			},
 			{
 				"cell_type": "code",
+				"metadata": {
+					"editable": true,
+					"run_control": {
+						"frozen": false
+					}
+				},
 				"source": [
 					"@logging_to_appins\n",
 					"def test_rows_appended(new_table_row_count: int, expected_row_count: int) -> bool:\n",
@@ -458,6 +458,11 @@
 					"        > F.lit(last_ingest_time).cast(\"timestamp\")\n",
 					"    )\n",
 					"\n",
+					"# Cache DataFrame after watermark filtering\n",
+					"df = df.cache()\n",
+					"\n",
+					"if last_ingest_time:\n",
+					"\n",
 					"    after_count = df.count()\n",
 					"\n",
 					"    logInfo(\n",
@@ -465,9 +470,12 @@
 					"        f\"Rows before={before_count}, Rows after={after_count}\"\n",
 					"    )\n",
 					"\n",
-					"first_row = df.head(1)\n",
 					"\n",
-					"if not first_row:\n",
+					"first_row = df.head(1)\n",
+					"has_rows = bool(first_row)\n",
+					"\n",
+					"if not has_rows:\n",
+					"\n",
 					"    logInfo(\"No new records after watermark filter\")\n",
 					"\n",
 					"    error_message = \"\"\n",
@@ -478,7 +486,9 @@
 					"    max_message_enqueued_time_utc = None\n",
 					"\n",
 					"else:\n",
+					"\n",
 					"    try:\n",
+					"\n",
 					"        max_ts_row = df.agg({watermark_column: \"max\"}).collect()\n",
 					"\n",
 					"        max_message_enqueued_time_utc = (\n",
@@ -493,6 +503,7 @@
 					"        )\n",
 					"\n",
 					"    except Exception as _mts_err:\n",
+					"\n",
 					"        logError(\n",
 					"            f\"Failed to compute max watermark value: {str(_mts_err)[:200]}\"\n",
 					"        )"
@@ -520,12 +531,13 @@
 			{
 				"cell_type": "code",
 				"source": [
-					"def calculate_expected_new_count(df, target_table):\n",
+					"def calculate_expected_new_count(df, target_table, has_rows):\n",
+					"\n",
 					"    global insert_count\n",
 					"\n",
 					"    logInfo(\"Calculating expected new row count\")\n",
 					"\n",
-					"    if df is None or not df.head(1):\n",
+					"    if df is None or not has_rows:\n",
 					"        insert_count = 0\n",
 					"        logInfo(\"No rows available for append. insert_count set to 0\")\n",
 					"        expected_new_count = spark.table(target_table).count()\n",
@@ -534,7 +546,7 @@
 					"    table_row_count = spark.table(target_table).count()\n",
 					"    logInfo(f\"Row count before append: {table_row_count}\")\n",
 					"\n",
-					"    df = dedupe_dataframe(df=df)\n",
+					"    df = dedupe_dataframe(df=df, has_rows=has_rows)\n",
 					"    df.cache()\n",
 					"\n",
 					"    rows_to_append = df.count()\n",
@@ -550,23 +562,29 @@
 					"\n",
 					"\n",
 					"def step_calculate_expected_new_count():\n",
-					"    return calculate_expected_new_count(df, target_table)\n",
+					"    return calculate_expected_new_count(df, target_table, has_rows)\n",
 					"\n",
+					"\n",
+					"filtered_df = df\n",
 					"\n",
 					"result = run_step(\n",
 					"    \"Calculate expected new row count\",\n",
 					"    step_calculate_expected_new_count\n",
 					")\n",
 					"\n",
+					"\n",
 					"if result is None:\n",
 					"    logInfo(\"Calculate expected new row count step returned None; treating as no rows to append.\")\n",
 					"    expected_new_count = None\n",
 					"    insert_count = 0\n",
 					"    df = None\n",
+					"\n",
 					"else:\n",
 					"    expected_new_count, insert_count, df = result\n",
+					"\n",
 					"    if insert_count is None:\n",
 					"        insert_count = 0\n",
+					"\n",
 					"\n",
 					"logInfo(f\"insert_count assigned = {insert_count}\")\n",
 					"print(f\"insert_count assigned = {insert_count}\")"
@@ -575,48 +593,53 @@
 			},
 			{
 				"cell_type": "code",
-				"metadata": {
-					"jupyter": {
-						"source_hidden": false,
-						"outputs_hidden": false
-					},
-					"nteract": {
-						"transient": {
-							"deleting": false
-						}
-					}
-				},
 				"source": [
 					"from odw.core.anonymisation.engine import AnonymisationEngine\n",
 					"from odw.core.anonymisation.config import load_config, AnonymisationConfig\n",
 					"from odw.core.util.util import Util\n",
 					"\n",
+					"\n",
 					"def apply_anonymisation_sb(df, entity_name):\n",
+					"\n",
 					"    anon_enabled = Util.is_non_production_environment()\n",
+					"\n",
 					"    logInfo(f\"anonymisation_gate: environment={Util.get_environment()} enabled={anon_enabled} entity={entity_name}\")\n",
+					"\n",
 					"    if not anon_enabled:\n",
 					"        return df\n",
+					"\n",
 					"    anon_config = AnonymisationConfig()\n",
+					"\n",
 					"    try:\n",
 					"        policy_path = f\"abfss://odw-config@{storage_account}anonymisation/policy.yaml\"\n",
 					"        policy_text = spark.read.text(policy_path, wholetext=True).first().value\n",
 					"        anon_config = load_config(text=policy_text)\n",
+					"\n",
 					"    except Exception as config_err:\n",
 					"        logInfo(f\"Could not load anonymisation policy, using defaults: {config_err}\")\n",
+					"\n",
 					"    engine = AnonymisationEngine(\n",
 					"        config=AnonymisationConfig(\n",
 					"            classification_allowlist=anon_config.classification_allowlist,\n",
 					"            seed_column=anon_config.get_seed_column(entity_name),\n",
 					"        )\n",
 					"    )\n",
+					"\n",
 					"    logInfo(f\"Applying anonymisation to Service Bus entity: {entity_name}\")\n",
-					"    return engine.apply_from_purview(df, entity_name=entity_name, source_folder=\"ServiceBus\")\n",
+					"\n",
+					"    return engine.apply_from_purview(\n",
+					"        df,\n",
+					"        entity_name=entity_name,\n",
+					"        source_folder=\"ServiceBus\"\n",
+					"    )\n",
+					"\n",
+					"\n",
+					"deduped_df = df\n",
 					"\n",
 					"df = run_step(\n",
 					"    \"Apply anonymisation (DEV/TEST only)\",\n",
 					"    lambda: apply_anonymisation_sb(df=df, entity_name=entity_name)\n",
-					")\n",
-					""
+					")"
 				],
 				"execution_count": null
 			},
@@ -635,30 +658,46 @@
 			},
 			{
 				"cell_type": "code",
+				"metadata": {
+					"editable": true,
+					"run_control": {
+						"frozen": false
+					}
+				},
 				"source": [
 					"def step_append_df_to_table():\n",
+					"\n",
 					"    if insert_count == 0:\n",
 					"        logInfo(f\"No records to insert into {target_table}. Skipping append operation.\")\n",
+					"\n",
+					"        if expected_new_count is not None:\n",
+					"            return expected_new_count\n",
+					"\n",
 					"        return spark.table(target_table).count()\n",
 					"\n",
 					"    logInfo(f\"Appending new rows to table {target_table}\")\n",
+					"\n",
 					"    append_df_to_table(df=df, target_table=target_table)\n",
+					"\n",
 					"    logInfo(f\"Successfully appended data to table {target_table}\")\n",
 					"    logInfo(\"Done appending rows to table\")\n",
-					"\n",
-					"    try:\n",
-					"        if df is not None:\n",
-					"            df.unpersist()\n",
-					"    except Exception:\n",
-					"        pass\n",
 					"\n",
 					"    return spark.table(target_table).count()\n",
 					"\n",
 					"\n",
-					"new_table_row_count = run_step(\n",
-					"    f\"Append rows to table {target_table} and get new count\",\n",
-					"    step_append_df_to_table\n",
-					")"
+					"try:\n",
+					"    new_table_row_count = run_step(\n",
+					"        f\"Append rows to table {target_table} and get new count\",\n",
+					"        step_append_df_to_table\n",
+					"    )\n",
+					"\n",
+					"finally:\n",
+					"    try:\n",
+					"        if deduped_df is not None:\n",
+					"            deduped_df.unpersist()\n",
+					"    finally:\n",
+					"        if filtered_df is not None:\n",
+					"            filtered_df.unpersist()"
 				],
 				"execution_count": null
 			},
