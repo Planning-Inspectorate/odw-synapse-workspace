@@ -207,8 +207,8 @@ def _build_asset_qualified_name_from_params(
     """Build the Purview qualified name for ADLS Gen2 resource sets.
 
     Notes:
-    - ServiceBus assets are JSON files with a timestamp in the filename. The pattern must
-      include literal Purview placeholders (e.g. {Year}, {Month}, {Day}, {Hour}, {N}).
+    - ServiceBus assets are JSON files with a timestamp in the filename. The qualified name
+      uses Purview placeholders, with underscores between the time fields.
     - Horizon assets are stored under odw-raw/Horizon/ in ADLS. The filename is
       converted to a resource set pattern by replacing numeric sequences with {N}.
     - entraid assets are JSON files named after the entity under a dated folder.
@@ -218,13 +218,13 @@ def _build_asset_qualified_name_from_params(
         if not entity_name:
             raise ValueError("entity_name is required for source_folder='ServiceBus'")
         # Purview keeps the entity folder name literal (it never varies across files) but
-        # replaces digit sequences in the filename prefix with {N}. Minute and Second have
-        # no Purview named placeholder, so they become {N} like the rest.
+        # replaces digit sequences in the filename prefix with {N}. Purview uses named
+        # placeholders for year/month/day/hour/minute/second timestamp fields.
         entity_pattern = re.sub(r"\d+", "{N}", entity_name)
         return (
             f"https://{host}/odw-raw/{source_folder}/{entity_name}/"
             f"{{Year}}-{{Month}}-{{Day}}/"
-            f"{entity_pattern}_{{Year}}-{{Month}}-{{Day}}T{{Hour}}:{{N}}:{{N}}.{{N}}+{{N}}.json"
+            f"{entity_pattern}_{{Year}}-{{Month}}-{{Day}}T{{Hour}}_{{Minute}}_{{Second}}.{{N}}+{{N}}.json"
         )
     if source_folder == "Horizon":
         if not file_name:

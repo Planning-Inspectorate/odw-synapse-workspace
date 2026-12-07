@@ -56,7 +56,8 @@ class TestPurviewAnonymisationIntegration(SparkTestCase):
             asset_qn = (
                 f"https://{storage_host}/odw-raw/ServiceBus/service-user/"
                 f"{{Year}}-{{Month}}-{{Day}}/"
-                f"service-user_{{Year}}-{{Month}}-{{Day}}T{{Hour}}:{{N}}:{{N}}.{{N}}+{{N}}:{{N}}.json"
+                f"service-user_{{Year}}-{{Month}}-{{Day}}T{{Hour}}_"
+                f"{{Minute}}_{{Second}}.{{N}}+{{N}}.json"
             )
 
         asset_type = os.getenv(
