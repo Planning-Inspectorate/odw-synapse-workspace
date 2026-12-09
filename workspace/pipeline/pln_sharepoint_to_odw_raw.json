@@ -1,0 +1,708 @@
+{
+	"name": "pln_sharepoint_to_odw_raw",
+	"properties": {
+		"description": "Reusable SharePoint ingestion pipeline that retrieves data from configured SharePoint lists via Microsoft Graph API and writes the raw JSON output to the corresponding date-stamped ODW RAW location.",
+		"activities": [
+			{
+				"name": "Set variable Start Time",
+				"type": "SetVariable",
+				"dependsOn": [],
+				"policy": {
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "StartTime",
+					"value": {
+						"value": "@utcNow()",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "Record completed pln_sharepoint_to_odw_raw",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "Set Source Configuration",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "pln_log_to_appins",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true,
+					"parameters": {
+						"Stage": {
+							"value": "Success",
+							"type": "Expression"
+						},
+						"PipelineName": {
+							"value": "@pipeline().Pipeline",
+							"type": "Expression"
+						},
+						"PipelineRunID": {
+							"value": "@pipeline().RunId",
+							"type": "Expression"
+						},
+						"StartTime": {
+							"value": "@variables('StartTime')",
+							"type": "Expression"
+						},
+						"EndTime": {
+							"value": "@utcNow()",
+							"type": "Expression"
+						},
+						"Inserts": {
+							"value": "@variables('RowsCopied')",
+							"type": "Expression"
+						},
+						"ErrorMessage": {
+							"value": "@string('')",
+							"type": "Expression"
+						},
+						"StatusMessage": {
+							"value": "@concat(\n    'Successfully copied SharePoint list data for ',\n    pipeline().parameters.source_name\n)\n",
+							"type": "Expression"
+						},
+						"PipelineTriggerID": {
+							"value": "@pipeline().parameters.PipelineTriggerId",
+							"type": "Expression"
+						},
+						"PipelineTriggerName": {
+							"value": "@pipeline().parameters.PipelineTriggername",
+							"type": "Expression"
+						},
+						"PipelineTriggerType": {
+							"value": "@pipeline().parameters.PipelineTriggertype",
+							"type": "Expression"
+						},
+						"PipelineTriggeredbyPipelineName": {
+							"value": "@pipeline()?.TriggeredByPipelineName",
+							"type": "Expression"
+						},
+						"PipelineTriggeredbyPipelineRunID": {
+							"value": "@pipeline()?.TriggeredByPipelineRunId",
+							"type": "Expression"
+						},
+						"PipelineExecutionTimeInSec": {
+							"value": "@div(sub(ticks(utcNow()), ticks(variables('StartTime'))), 10000000)",
+							"type": "Expression"
+						},
+						"ActivityType": "SharePoint Source Processing Activity",
+						"DurationSeconds": {
+							"value": "@div(sub(ticks(utcNow()), ticks(variables('StartTime'))), 10000000)",
+							"type": "Expression"
+						},
+						"StatusCode": {
+							"value": "200",
+							"type": "Expression"
+						},
+						"AppInsIKey": {
+							"value": "@pipeline().parameters.apps_insights_ikey",
+							"type": "Expression"
+						}
+					}
+				}
+			},
+			{
+				"name": "Set Source Configuration",
+				"description": "Routes processing to the appropriate source-specific SharePoint ingestion configuration based on the supplied source name.",
+				"type": "Switch",
+				"dependsOn": [
+					{
+						"activity": "Set variable Start Time",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"on": {
+						"value": "@trim(pipeline().parameters.source_name)",
+						"type": "Expression"
+					},
+					"cases": [
+						{
+							"value": "planning_body_list_sharepoint",
+							"activities": [
+								{
+									"name": "Copy Planning Body List",
+									"description": "Retrieves Planning Body list data from SharePoint through Microsoft Graph API and writes the raw JSON output to the corresponding date-stamped ODW RAW location.",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "RestSource",
+											"httpRequestTimeout": "00:01:40",
+											"requestInterval": "00.00:00:00.010",
+											"requestMethod": "GET",
+											"paginationRules": {
+												"AbsoluteUrl": "$['@odata.nextLink']"
+											}
+										},
+										"sink": {
+											"type": "JsonSink",
+											"storeSettings": {
+												"type": "AzureBlobFSWriteSettings"
+											},
+											"formatSettings": {
+												"type": "JsonWriteSettings",
+												"filePattern": "arrayOfObjects"
+											}
+										},
+										"enableStaging": false
+									},
+									"inputs": [
+										{
+											"referenceName": "ds_planning_body_list_sharepoint",
+											"type": "DatasetReference",
+											"parameters": {
+												"query": "sites/a8ab2345-31cb-4e95-a938-54830f769b0a/lists/f47f24a3-a454-4449-ad5b-1e01c5a66865/items?expand=fields"
+											}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "ds_sharepoint_raw",
+											"type": "DatasetReference",
+											"parameters": {
+												"Directory": {
+													"value": "@concat(pipeline().parameters.source_name, '/', formatDateTime(utcNow(), 'yyyy-MM-dd'))\n",
+													"type": "Expression"
+												},
+												"FileName": "@concat(pipeline().parameters.source_name, '.json')"
+											}
+										}
+									]
+								},
+								{
+									"name": "Set Planning Body Rows Copied",
+									"type": "SetVariable",
+									"dependsOn": [
+										{
+											"activity": "Copy Planning Body List",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "RowsCopied",
+										"value": "@activity('Copy Planning Body List').output.rowsCopied"
+									}
+								}
+							]
+						},
+						{
+							"value": "case_officer_teams_sharepoint",
+							"activities": [
+								{
+									"name": "Copy Case Officer Teams",
+									"description": "Retrieves Case Officer Teams list data from SharePoint through Microsoft Graph API and writes the raw JSON output to the corresponding date-stamped ODW RAW location.",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "RestSource",
+											"httpRequestTimeout": "00:01:40",
+											"requestInterval": "00.00:00:00.010",
+											"requestMethod": "GET",
+											"paginationRules": {
+												"AbsoluteUrl": "$['@odata.nextLink']"
+											}
+										},
+										"sink": {
+											"type": "JsonSink",
+											"storeSettings": {
+												"type": "AzureBlobFSWriteSettings"
+											},
+											"formatSettings": {
+												"type": "JsonWriteSettings",
+												"filePattern": "arrayOfObjects"
+											}
+										},
+										"enableStaging": false
+									},
+									"inputs": [
+										{
+											"referenceName": "ds_case_officer_teams_sharepoint",
+											"type": "DatasetReference",
+											"parameters": {
+												"query": "sites/pinso365.sharepoint.com:/sites/mipins:/lists/a2181d10-30ee-467e-8daf-5a17613b7e98/items?$expand=fields"
+											}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "ds_sharepoint_raw",
+											"type": "DatasetReference",
+											"parameters": {
+												"Directory": {
+													"value": "@concat(pipeline().parameters.source_name, '/', formatDateTime(utcNow(), 'yyyy-MM-dd'))\n",
+													"type": "Expression"
+												},
+												"FileName": "@concat(pipeline().parameters.source_name, '.json')"
+											}
+										}
+									]
+								},
+								{
+									"name": "Set Case Officer Teams Rows Copied",
+									"type": "SetVariable",
+									"dependsOn": [
+										{
+											"activity": "Copy Case Officer Teams",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "RowsCopied",
+										"value": {
+											"value": "@activity('Copy Case Officer Teams').output.rowsCopied",
+											"type": "Expression"
+										}
+									}
+								}
+							]
+						},
+						{
+							"value": "inspector_id_map_sharepoint",
+							"activities": [
+								{
+									"name": "Copy Inspector ID Map",
+									"description": "Retrieves Inspector ID Map list data from SharePoint through Microsoft Graph API and writes the raw JSON output to the corresponding date-stamped ODW RAW location.",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "RestSource",
+											"httpRequestTimeout": "00:01:40",
+											"requestInterval": "00.00:00:00.010",
+											"requestMethod": "GET",
+											"paginationRules": {
+												"AbsoluteUrl": "$['@odata.nextLink']"
+											}
+										},
+										"sink": {
+											"type": "JsonSink",
+											"storeSettings": {
+												"type": "AzureBlobFSWriteSettings"
+											},
+											"formatSettings": {
+												"type": "JsonWriteSettings",
+												"filePattern": "arrayOfObjects"
+											}
+										},
+										"enableStaging": false
+									},
+									"inputs": [
+										{
+											"referenceName": "ds_inspector_id_map_sharepoint",
+											"type": "DatasetReference",
+											"parameters": {
+												"query": "sites/pinso365.sharepoint.com:/sites/mipins:/lists/26dfca1b-fd2b-4ba2-9f3e-99808c6b169f/items?$expand=fields"
+											}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "ds_sharepoint_raw",
+											"type": "DatasetReference",
+											"parameters": {
+												"Directory": {
+													"value": "@concat(pipeline().parameters.source_name, '/', formatDateTime(utcNow(), 'yyyy-MM-dd'))\n",
+													"type": "Expression"
+												},
+												"FileName": "@concat(pipeline().parameters.source_name, '.json')"
+											}
+										}
+									]
+								},
+								{
+									"name": "Set Inspector ID Map Rows Copied",
+									"type": "SetVariable",
+									"dependsOn": [
+										{
+											"activity": "Copy Inspector ID Map",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "RowsCopied",
+										"value": {
+											"value": "@activity('Copy Inspector ID Map').output.rowsCopied",
+											"type": "Expression"
+										}
+									}
+								}
+							]
+						},
+						{
+							"value": "inspector_post_decision_quality_assurance_sharepoint",
+							"activities": [
+								{
+									"name": "Copy Inspector Post Decision QA",
+									"description": "Retrieves Inspector Post Decision Quality Assurance list data from SharePoint through Microsoft Graph API and writes the raw JSON output to the corresponding date-stamped ODW RAW location.",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "RestSource",
+											"httpRequestTimeout": "00:01:40",
+											"requestInterval": "00.00:00:00.010",
+											"requestMethod": "GET",
+											"paginationRules": {
+												"AbsoluteUrl": "$['@odata.nextLink']"
+											}
+										},
+										"sink": {
+											"type": "JsonSink",
+											"storeSettings": {
+												"type": "AzureBlobFSWriteSettings"
+											},
+											"formatSettings": {
+												"type": "JsonWriteSettings",
+												"filePattern": "arrayOfObjects"
+											}
+										},
+										"enableStaging": false
+									},
+									"inputs": [
+										{
+											"referenceName": "ds_inspector_post_decision_quality_assurance_sharepoint",
+											"type": "DatasetReference",
+											"parameters": {
+												"query": "sites/pinso365.sharepoint.com:/sites/mipins:/lists/3dc1cc81-a65b-4bbc-81d7-0a578a0e6640/items?$expand=fields"
+											}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "ds_sharepoint_raw",
+											"type": "DatasetReference",
+											"parameters": {
+												"Directory": {
+													"value": "@concat(pipeline().parameters.source_name, '/', formatDateTime(utcNow(), 'yyyy-MM-dd'))\n",
+													"type": "Expression"
+												},
+												"FileName": "@concat(pipeline().parameters.source_name, '.json')"
+											}
+										}
+									]
+								},
+								{
+									"name": "Set Inspector Post Decision QA Rows Copied",
+									"type": "SetVariable",
+									"dependsOn": [
+										{
+											"activity": "Copy Inspector Post Decision QA",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "RowsCopied",
+										"value": {
+											"value": "@activity('Copy Inspector Post Decision QA').output.rowsCopied",
+											"type": "Expression"
+										}
+									}
+								}
+							]
+						},
+						{
+							"value": "high_court_sharepoint",
+							"activities": [
+								{
+									"name": "Copy High Court",
+									"description": "Retrieves High Court list data from SharePoint through Microsoft Graph API and writes the raw JSON output to the corresponding date-stamped ODW RAW location.",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "RestSource",
+											"httpRequestTimeout": "00:01:40",
+											"requestInterval": "00.00:00:00.010",
+											"requestMethod": "GET",
+											"paginationRules": {
+												"AbsoluteUrl": "$['@odata.nextLink']"
+											}
+										},
+										"sink": {
+											"type": "JsonSink",
+											"storeSettings": {
+												"type": "AzureBlobFSWriteSettings"
+											},
+											"formatSettings": {
+												"type": "JsonWriteSettings",
+												"filePattern": "arrayOfObjects"
+											}
+										},
+										"enableStaging": false
+									},
+									"inputs": [
+										{
+											"referenceName": "ds_high_court_sharepoint",
+											"type": "DatasetReference",
+											"parameters": {
+												"query": "sites/pinso365.sharepoint.com:/sites/DDS-OperationalSupportService:/lists/239a9631-3775-46f7-bda9-f5ef9d14508c/items?$expand=fields"
+											}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "ds_sharepoint_raw",
+											"type": "DatasetReference",
+											"parameters": {
+												"Directory": {
+													"value": "@concat(pipeline().parameters.source_name, '/', formatDateTime(utcNow(), 'yyyy-MM-dd'))\n",
+													"type": "Expression"
+												},
+												"FileName": "@concat(pipeline().parameters.source_name, '.json')"
+											}
+										}
+									]
+								},
+								{
+									"name": "Set High Court Rows Copied",
+									"type": "SetVariable",
+									"dependsOn": [
+										{
+											"activity": "Copy High Court",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "RowsCopied",
+										"value": {
+											"value": "@activity('Copy High Court').output.rowsCopied",
+											"type": "Expression"
+										}
+									}
+								}
+							]
+						}
+					],
+					"defaultActivities": [
+						{
+							"name": "Invalid SharePoint Source",
+							"type": "Fail",
+							"dependsOn": [],
+							"userProperties": [],
+							"typeProperties": {
+								"message": "@concat('Invalid source_name: ', pipeline().parameters.source_name, '. No SharePoint source configuration was found.')",
+								"errorCode": "INVALID_SOURCE_NAME"
+							}
+						}
+					]
+				}
+			},
+			{
+				"name": "Record source configuration failure",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "Set Source Configuration",
+						"dependencyConditions": [
+							"Failed"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "pln_log_to_appins",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true,
+					"parameters": {
+						"Stage": {
+							"value": "Failed",
+							"type": "Expression"
+						},
+						"PipelineName": {
+							"value": "@pipeline().Pipeline",
+							"type": "Expression"
+						},
+						"PipelineRunID": {
+							"value": "@pipeline().RunId",
+							"type": "Expression"
+						},
+						"StartTime": {
+							"value": "@variables('StartTime')",
+							"type": "Expression"
+						},
+						"EndTime": {
+							"value": "@utcNow()",
+							"type": "Expression"
+						},
+						"Inserts": {
+							"value": "0",
+							"type": "Expression"
+						},
+						"ErrorMessage": {
+							"value": "@replace(\n    replace(\n        string(activity('Set Source Configuration')?.Error?.Message),\n        '\"',\n        ''''\n    ),\n    '\\n',\n    ' '\n)",
+							"type": "Expression"
+						},
+						"StatusMessage": {
+							"value": "@concat(\n    'Failed to process SharePoint list data for ',\n    pipeline().parameters.source_name\n)",
+							"type": "Expression"
+						},
+						"PipelineTriggerID": {
+							"value": "@pipeline().parameters.PipelineTriggerId",
+							"type": "Expression"
+						},
+						"PipelineTriggerName": {
+							"value": "@pipeline().parameters.PipelineTriggername",
+							"type": "Expression"
+						},
+						"PipelineTriggerType": {
+							"value": "@pipeline().parameters.PipelineTriggertype",
+							"type": "Expression"
+						},
+						"PipelineTriggeredbyPipelineName": {
+							"value": "@pipeline()?.TriggeredByPipelineName",
+							"type": "Expression"
+						},
+						"PipelineTriggeredbyPipelineRunID": {
+							"value": "@pipeline()?.TriggeredByPipelineRunId",
+							"type": "Expression"
+						},
+						"PipelineExecutionTimeInSec": {
+							"value": "@div(sub(ticks(utcNow()), ticks(variables('StartTime'))), 10000000)",
+							"type": "Expression"
+						},
+						"ActivityType": "SharePoint Source Processing Activity",
+						"DurationSeconds": {
+							"value": "@div(sub(ticks(utcNow()), ticks(variables('StartTime'))), 10000000)",
+							"type": "Expression"
+						},
+						"StatusCode": {
+							"value": "500",
+							"type": "Expression"
+						},
+						"AppInsIKey": {
+							"value": "@pipeline().parameters.apps_insights_ikey",
+							"type": "Expression"
+						}
+					}
+				}
+			}
+		],
+		"parameters": {
+			"source_name": {
+				"type": "string"
+			},
+			"apps_insights_ikey": {
+				"type": "string"
+			},
+			"PipelineTriggername": {
+				"type": "string"
+			},
+			"PipelineTriggertype": {
+				"type": "string"
+			},
+			"PipelineTriggerId": {
+				"type": "string"
+			}
+		},
+		"variables": {
+			"StartTime": {
+				"type": "String"
+			},
+			"RowsCopied": {
+				"type": "Integer"
+			}
+		},
+		"folder": {
+			"name": "SharePoint List/Layers/0-raw"
+		},
+		"annotations": []
+	}
+}
