@@ -84,11 +84,13 @@ stages:
         cd $(System.DefaultWorkingDirectory)/coverageDump
         find . -type f -name "**.coverage.*" -exec cp {} $(System.DefaultWorkingDirectory)/ \;
         cd $(System.DefaultWorkingDirectory)
-        python3 -m pip install coverage
-        python3 -m coverage combine
-        python3 -m coverage xml
-        python3 -m coverage html -d .
-        python3 -m coverage report --fail-under=${{ parameters.overallCoverageThreshold }}
+        python3 -m venv "$(Agent.TempDirectory)/coverage-venv"
+        COVERAGE_PY="$(Agent.TempDirectory)/coverage-venv/bin/python"
+        "$COVERAGE_PY" -m pip install "coverage==7.13.5"
+        "$COVERAGE_PY" -m coverage combine
+        "$COVERAGE_PY" -m coverage xml
+        "$COVERAGE_PY" -m coverage html -d .
+        "$COVERAGE_PY" -m coverage report --fail-under=${{ parameters.overallCoverageThreshold }}
       displayName: 'Combine coverage reports'
     - task: PublishCodeCoverageResults@1
       displayName: 'Publish test coverage'
