@@ -18,8 +18,9 @@ jobs:
     clean: true
   - template: ${{variables['System.DefaultWorkingDirectory']}}/pipelines/steps/azure-login.yaml@odw-common
   - script: |
-      python3 -m pip install .
-      python3 -m pip install .[test]
+      set -e
+      python3 -m venv "$(Agent.TempDirectory)/odw-integration-venv"
+      "$(Agent.TempDirectory)/odw-integration-venv/bin/python" -m pip install ".[test]"
     displayName: 'install requirements'
   - script: |
       set -e
@@ -27,8 +28,8 @@ jobs:
       export PATH="$PATH:/home/AzDevOps/.local/bin/"
       echo "Current directory"
       pwd
-      python3 -m pytest $(Build.SourcesDirectory)/odw/test/integration_test -vv -n 4 --durations=0 --junitxml=junit/integration_test_results.xml --cov="odw/core" --cov-report=
-      python3 -m coverage report --fail-under=${{ parameters.coverageThreshold }} --show-missing
+      "$(Agent.TempDirectory)/odw-integration-venv/bin/python" -m pytest $(Build.SourcesDirectory)/odw/test/integration_test -vv -n 4 --durations=0 --junitxml=junit/integration_test_results.xml --cov="odw/core" --cov-report=
+      "$(Agent.TempDirectory)/odw-integration-venv/bin/python" -m coverage report --fail-under=${{ parameters.coverageThreshold }} --show-missing
       mv .coverage .coverage.integration
     displayName: 'pytest'
   - task: PublishPipelineArtifact@1

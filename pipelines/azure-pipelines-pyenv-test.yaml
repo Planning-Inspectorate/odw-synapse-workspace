@@ -1,0 +1,35 @@
+name: ODW Pyenv Test
+
+trigger: none
+pr: none
+
+pool:
+  name: pins-agent-pool-odw-build-uks
+
+stages:
+  - stage: TestPythonEnvironment
+    displayName: 'Test Python Environment'
+    jobs:
+      - job: TestPyenv
+        displayName: 'Test pyenv fix'
+        steps:
+          - checkout: self
+
+          - bash: |
+              set -e
+
+              echo "Checking Python version"
+              python3 --version
+
+              echo "Creating virtual environment"
+              python3 -m venv "$(Agent.TempDirectory)/odw-pyenv-test"
+
+              echo "Checking virtual environment"
+              "$(Agent.TempDirectory)/odw-pyenv-test/bin/python" --version
+
+              echo "Installing ODW test dependencies"
+              "$(Agent.TempDirectory)/odw-pyenv-test/bin/python" -m pip install ".[test]"
+
+              echo "Checking pytest"
+              "$(Agent.TempDirectory)/odw-pyenv-test/bin/python" -m pytest --version
+            displayName: 'Validate Python virtual environment'
