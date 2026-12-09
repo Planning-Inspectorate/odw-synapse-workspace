@@ -21,7 +21,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "d5fc0f02-96cc-43d2-bc2d-63358312b1e8"
+				"spark.autotune.trackingId": "458af8f8-3cb9-4fc2-a2c8-0724724e9409"
 			}
 		},
 		"metadata": {
@@ -52,6 +52,132 @@
 			"sessionKeepAliveTimeout": 30
 		},
 		"cells": [
+			{
+				"cell_type": "markdown",
+				"metadata": {
+					"nteract": {
+						"transient": {
+							"deleting": false
+						}
+					}
+				},
+				"source": [
+					"## Prerequisites\n",
+					"\n",
+					"1. Make sure all five SharePoint sources are configured in `odw-config/orchestration/orchestration_sharepoint.json`.\n",
+					"2. Make sure the Standardised table schema definitions are available under `odw-config/standardised_table_definitions/sharepoint/`, as specified in the orchestration configuration.\n",
+					"3. Make sure the SharePoint RAW JSON files are available in their respective date-stamped folders in `odw-raw`.\n",
+					"4. Ensure the notebook has access to the required ODW storage containers and existing processing utilities.\n",
+					"5. If the RAW files are large, the Spark pool configuration may need to be reviewed.\n",
+					"\n",
+					"## Spark Cluster Configuration\n",
+					"\n",
+					"- Apache Spark Version: 3.4\n",
+					"- Python Version: 3.10\n",
+					"- Delta Lake Version: 2.4\n",
+					"\n",
+					"## Functionality\n",
+					"\n",
+					"1. This is a generic PySpark notebook to process the five SharePoint datasets from RAW to Standardised using the existing ODW processing approach.\n",
+					"2. The source name is passed as a notebook parameter, and the corresponding source configuration is retrieved from `orchestration_sharepoint.json`.\n",
+					"3. The notebook reads SharePoint RAW JSON files from the appropriate date-stamped folder.\n",
+					"4. SharePoint list records are extracted from the Microsoft Graph JSON response, including the nested `fields` structure.\n",
+					"5. The corresponding Standardised schema is applied using the source-specific schema definition.\n",
+					"6. Existing ODW utilities are reused where applicable for schema handling, Delta table creation and processing.\n",
+					"7. The processed data is written to the appropriate Delta table in `odw_standardised_db`.\n",
+					"8. RAW and Standardised record counts are validated to identify any unexplained missing or duplicate records.\n",
+					"9. Error handling and logging capture processing status, record counts and failure details.\n",
+					"10. The same generic notebook supports all five SharePoint sources without requiring separate RAW to Standardised implementations.\n",
+					""
+				]
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"import json\n",
+					"from datetime import datetime, timedelta\n",
+					"\n",
+					"from pyspark.sql import SparkSession\n",
+					"from pyspark.sql.functions import (\n",
+					"    col,\n",
+					"    explode,\n",
+					"    current_timestamp,\n",
+					"    lit,\n",
+					"    input_file_name,\n",
+					"    count,\n",
+					"    sha2,\n",
+					"    concat,\n",
+					"    to_timestamp\n",
+					")\n",
+					"from pyspark.sql.types import StructType, ArrayType, StringType"
+				],
+				"execution_count": 5
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Notebook parameters\n",
+					"# These values can be supplied by the calling Synapse pipeline.\n",
+					"\n",
+					"source_name = \"planning_body_list_sharepoint\"\n",
+					"date_folder = \"\""
+				],
+				"execution_count": 6
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"%run /utils/py_mount_storage"
+				],
+				"execution_count": 7
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Load SharePoint source configuration\n",
+					"\n",
+					"spark = SparkSession.builder.getOrCreate()"
+				],
+				"execution_count": 8
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Read SharePoint orchestration configuration\n",
+					"\n",
+					"config_path = (\n",
+					"    f\"abfss://odw-config@{storage_account}/\"\n",
+					"    \"orchestration/orchestration_sharepoint.json\"\n",
+					")\n",
+					"\n",
+					"config_text = spark.read.text(\n",
+					"    config_path,\n",
+					"    wholetext=True\n",
+					").first().value\n",
+					"\n",
+					"config = json.loads(config_text)\n",
+					"\n",
+					"# Find configuration for the selected SharePoint source\n",
+					"definition = next(\n",
+					"    (\n",
+					"        d for d in config[\"definitions\"]\n",
+					"        if d[\"Source_Folder\"] == source_name\n",
+					"    ),\n",
+					"    None\n",
+					")\n",
+					"\n",
+					"if definition is None:\n",
+					"    raise ValueError(\n",
+					"        f\"No SharePoint configuration found for source: {source_name}\"\n",
+					"    )\n",
+					"\n",
+					"print(f\"Source: {definition['Source_Folder']}\")\n",
+					"print(f\"RAW file: {definition['Source_Filename_Format']}\")\n",
+					"print(f\"Standardised table: {definition['Standardised_Table_Name']}\")\n",
+					"print(f\"Schema: {definition['Standardised_Table_Definition']}\")"
+				],
+				"execution_count": 9
+			},
 			{
 				"cell_type": "code",
 				"source": [
