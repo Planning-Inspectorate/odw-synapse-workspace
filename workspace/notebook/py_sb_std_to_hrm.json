@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "fc62fe50-041d-49ec-95e9-9845208dfc69"
+				"spark.autotune.trackingId": "25fa9d17-c520-442c-ad3e-3fdbd2787235"
 			}
 		},
 		"metadata": {
@@ -366,19 +366,31 @@
 				},
 				"source": [
 					"if not error_message:\r\n",
-					"    @logging_to_appins\r\n",
-					"    def insert_rows_in_df(source_df: DataFrame, target_df: DataFrame, incremental_key: str) -> DataFrame:\r\n",
-					"        try:\r\n",
-					"            # appending the incremental key\r\n",
-					"            max_id: int = target_df.count()\r\n",
+					" @logging_to_appins\r\n",
+					"def insert_rows_in_df(source_df: DataFrame, target_df: DataFrame, incremental_key: str) -> DataFrame:\r\n",
 					"\r\n",
-					"            w: Window = Window.orderBy(lit(1))\r\n",
-					"            source_df: DataFrame = source_df.withColumn(incremental_key, (max_id + row_number().over(w)).cast(LongType()))\r\n",
+					"    try:\r\n",
 					"\r\n",
-					"        except Exception as e:\r\n",
-					"            error_message = f\"Error in creating source data frame : {str(e)[:800]}\"\r\n",
-					"            end_exec_time = datetime.now()  \r\n",
-					"        return target_df.union(source_df)"
+					"        # Get current maximum ID\r\n",
+					"        max_id = target_df.selectExpr(f\"max({incremental_key}) as max_id\").collect()[0][\"max_id\"]\r\n",
+					"\r\n",
+					"        if max_id is None:\r\n",
+					"            max_id = 0\r\n",
+					"\r\n",
+					"        # Append incremental key\r\n",
+					"        w = Window.orderBy(lit(1))\r\n",
+					"\r\n",
+					"        source_df = source_df.withColumn(\r\n",
+					"            incremental_key,\r\n",
+					"            (max_id + row_number().over(w)).cast(LongType())\r\n",
+					"        )\r\n",
+					"\r\n",
+					"    except Exception as e:\r\n",
+					"        error_message = f\"Error in creating source data frame : {str(e)[:800]}\"\r\n",
+					"        end_exec_time = datetime.now()\r\n",
+					"        raise Exception(error_message)\r\n",
+					"\r\n",
+					"    return target_df.union(source_df)"
 				],
 				"execution_count": null
 			},
