@@ -1,0 +1,109 @@
+{
+	"name": "py_sb_recreate_and_run_std_to_hrm",
+	"properties": {
+		"nbformat": 4,
+		"nbformat_minor": 2,
+		"bigDataPool": {
+			"referenceName": "pinssynspodw35",
+			"type": "BigDataPoolReference"
+		},
+		"sessionProperties": {
+			"driverMemory": "28g",
+			"driverCores": 4,
+			"executorMemory": "28g",
+			"executorCores": 4,
+			"numExecutors": 2,
+			"conf": {
+				"spark.dynamicAllocation.enabled": "false",
+				"spark.dynamicAllocation.minExecutors": "2",
+				"spark.dynamicAllocation.maxExecutors": "2",
+				"spark.autotune.trackingId": "46b70f86-2450-4ae7-943a-2c3b23f87aa4"
+			}
+		},
+		"metadata": {
+			"saveOutput": true,
+			"enableDebugMode": false,
+			"kernelspec": {
+				"name": "synapse_pyspark",
+				"display_name": "Synapse PySpark"
+			},
+			"language_info": {
+				"name": "python"
+			},
+			"a365ComputeOptions": {
+				"id": "/subscriptions/ff442a29-fc06-4a13-8e3e-65fd5da513b3/resourceGroups/pins-rg-data-odw-dev-uks/providers/Microsoft.Synapse/workspaces/pins-synw-odw-dev-uks/bigDataPools/pinssynspodw35",
+				"name": "pinssynspodw35",
+				"type": "Spark",
+				"endpoint": "https://pins-synw-odw-dev-uks.dev.azuresynapse.net/livyApi/versions/2019-11-01-preview/sparkPools/pinssynspodw35",
+				"auth": {
+					"type": "AAD",
+					"authResource": "https://dev.azuresynapse.net"
+				},
+				"sparkVersion": "3.5",
+				"nodeCount": 3,
+				"cores": 4,
+				"memory": 28,
+				"automaticScaleJobs": false
+			},
+			"sessionKeepAliveTimeout": 30
+		},
+		"cells": [
+			{
+				"cell_type": "code",
+				"source": [
+					"from datetime import datetime\n",
+					"import uuid\n",
+					"\n",
+					"db_names: list = [\"odw_harmonised_db\"]     # used only for the DROP TABLE step\n",
+					"entity_names: list = [\"nsip-document\"]\n",
+					"is_servicebus_schema: bool = True\n",
+					"timeout_seconds: int = 3600\n",
+					"\n",
+					"CREATE_NB = \"/create_table_from_schema\"\n",
+					"STD_TO_HRM_NB = \"/py_sb_std_to_hrm\"\n",
+					"\n",
+					"def get_table_name(entity_name: str) -> str:\n",
+					"    replaced = entity_name.replace(\"-\", \"_\")\n",
+					"    return f\"sb_{replaced}\" if is_servicebus_schema else replaced\n",
+					"\n",
+					"run_id = str(uuid.uuid4())\n",
+					"results = []\n",
+					"\n",
+					"for entity_name in entity_names:\n",
+					"    params = {\n",
+					"        \"entity_name\": entity_name,\n",
+					"        \"PipelineName\": f\"pln_service_bus - {entity_name}\",\n",
+					"        \"PipelineRunID\": run_id,\n",
+					"        \"PipelineTriggerID\": \"manual\",\n",
+					"        \"PipelineTriggerName\": \"manual_notebook_run\",\n",
+					"        \"PipelineTriggerType\": \"Manual\",\n",
+					"        \"PipelineTriggeredbyPipelineName\": \"pln_master\",\n",
+					"        \"PipelineTriggeredbyPipelineRunID\": run_id,\n",
+					"    }\n",
+					"    status, error = \"SUCCESS\", \"\"\n",
+					"    try:\n",
+					"        # 1. Drop the existing table in each database\n",
+					"        for db_name in db_names:\n",
+					"            full_table_name = f\"{db_name}.{get_table_name(entity_name)}\"\n",
+					"            spark.sql(f\"DROP TABLE IF EXISTS {full_table_name}\")\n",
+					"            print(f\"Dropped {full_table_name}\")\n",
+					"\n",
+					"        # 2. Recreate from schema\n",
+					"        mssparkutils.notebook.run(CREATE_NB, timeout_seconds, params)\n",
+					"\n",
+					"        # 3. Only runs if step 2 raised no error\n",
+					"        mssparkutils.notebook.run(STD_TO_HRM_NB, timeout_seconds, params)\n",
+					"    except Exception as e:\n",
+					"        status, error = \"FAILED\", str(e)\n",
+					"        print(f\"FAILED {entity_name}: {error}\")\n",
+					"    results.append((datetime.now(), entity_name, status, error))\n",
+					"\n",
+					"failed = [r for r in results if r[2] == \"FAILED\"]\n",
+					"if failed:\n",
+					"    raise Exception(f\"{len(failed)} run(s) failed: {[f[1] for f in failed]}\")"
+				],
+				"execution_count": 1
+			}
+		]
+	}
+}
