@@ -43,7 +43,7 @@ The tests use the `service-user` entity in the ServiceBus folder as the default 
 
 Default asset FQN:
 ```
-https://pinsstodwdevuks9h80mb.dfs.core.windows.net/odw-raw/ServiceBus/service-user/{Year}-{Month}-{Day}/service-user_{Year}-{Month}-{Day}T{Hour}:{N}:{N}.{N}+{N}:{N}.json
+https://pinsstodwdevuks9h80mb.dfs.core.windows.net/odw-raw/ServiceBus/service-user/{Year}-{Month}-{Day}/service-user_{Year}-{Month}-{Day}T{Hour}_{Minute}_{Second}.{N}+{N}.json
 ```
 
 ## Environment Variables
