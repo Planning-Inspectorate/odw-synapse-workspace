@@ -21,7 +21,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "764f7663-9f5e-416d-8f84-293690cc862f"
+				"spark.autotune.trackingId": "9b3fe33f-e000-406e-89a2-ab3947ac3322"
 			}
 		},
 		"metadata": {
@@ -111,7 +111,7 @@
 					")\n",
 					"from pyspark.sql.types import StructType, ArrayType, StringType"
 				],
-				"execution_count": 5
+				"execution_count": 12
 			},
 			{
 				"cell_type": "code",
@@ -122,23 +122,27 @@
 					"source_name = \"planning_body_list_sharepoint\"\n",
 					"date_folder = \"\""
 				],
-				"execution_count": 6
+				"execution_count": 13
 			},
 			{
 				"cell_type": "code",
 				"source": [
 					"%run /utils/py_mount_storage"
 				],
-				"execution_count": 7
+				"execution_count": 14
 			},
 			{
 				"cell_type": "code",
 				"source": [
-					"# Load SharePoint source configuration\n",
+					"# Initialise Spark and retrieve the environment-specific storage account\n",
 					"\n",
-					"spark = SparkSession.builder.getOrCreate()"
+					"spark = SparkSession.builder.getOrCreate()\n",
+					"\n",
+					"storage_account = mssparkutils.notebook.run('/utils/py_utils_get_storage_account')\n",
+					"\n",
+					"print(f\"Storage account: {storage_account}\")"
 				],
-				"execution_count": 8
+				"execution_count": 15
 			},
 			{
 				"cell_type": "code",
@@ -176,14 +180,355 @@
 					"print(f\"Standardised table: {definition['Standardised_Table_Name']}\")\n",
 					"print(f\"Schema: {definition['Standardised_Table_Definition']}\")"
 				],
-				"execution_count": 9
+				"execution_count": 16
 			},
 			{
 				"cell_type": "code",
 				"source": [
+					"# Read SharePoint RAW JSON for the selected source\n",
+					"\n",
+					"raw_base_path = (\n",
+					"    f\"abfss://odw-raw@{storage_account}/\"\n",
+					"    f\"{definition['Source_Folder']}/\"\n",
+					")\n",
+					"\n",
+					"raw_filename = definition[\"Source_Filename_Format\"]\n",
+					"\n",
+					"# Identify available date folders\n",
+					"folders = mssparkutils.fs.ls(raw_base_path)\n",
+					"\n",
+					"date_folders = sorted(\n",
+					"    [\n",
+					"        folder.name.rstrip(\"/\")\n",
+					"        for folder in folders\n",
+					"        if folder.isDir\n",
+					"    ],\n",
+					"    reverse=True\n",
+					")\n",
+					"\n",
+					"if not date_folders:\n",
+					"    raise ValueError(\n",
+					"        f\"No RAW date folders found for {source_name}\"\n",
+					"    )\n",
+					"\n",
+					"# Use supplied date or latest available date\n",
+					"selected_date = date_folder if date_folder else date_folders[0]\n",
+					"\n",
+					"raw_file_path = (\n",
+					"    f\"{raw_base_path}{selected_date}/{raw_filename}\"\n",
+					")\n",
+					"\n",
+					"print(f\"Reading RAW file: {raw_file_path}\")\n",
+					"\n",
+					"# Read Microsoft Graph JSON response\n",
+					"raw_df = spark.read.option(\n",
+					"    \"multiLine\", \"true\"\n",
+					").json(raw_file_path)\n",
+					"\n",
+					"print(\"RAW JSON schema:\")\n",
+					"raw_df.printSchema()"
+				],
+				"execution_count": 17
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Extract individual SharePoint list items from the Graph response\n",
+					"\n",
+					"from pyspark.sql.functions import explode_outer, col\n",
+					"\n",
+					"# Convert each item in the 'value' array into a separate row\n",
+					"items_df = raw_df.select(\n",
+					"    explode_outer(col(\"value\")).alias(\"item\")\n",
+					")\n",
+					"\n",
+					"# Keep the SharePoint item ID and its fields\n",
+					"records_df = items_df.select(\n",
+					"    col(\"item.id\").alias(\"sharepoint_item_id\"),\n",
+					"    col(\"item.fields\").alias(\"fields\")\n",
+					")\n",
+					"\n",
+					"# Remove null items, if any\n",
+					"records_df = records_df.filter(\n",
+					"    col(\"sharepoint_item_id\").isNotNull()\n",
+					")\n",
+					"\n",
+					"print(f\"SharePoint records extracted: {records_df.count()}\")\n",
+					"\n",
+					"records_df.printSchema()"
+				],
+				"execution_count": 18
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Flatten SharePoint fields into individual columns\n",
+					"\n",
+					"from pyspark.sql.functions import col\n",
+					"\n",
+					"# Extract all columns from the nested fields structure\n",
+					"flattened_df = records_df.select(\n",
+					"    col(\"sharepoint_item_id\"),\n",
+					"    col(\"fields.*\")\n",
+					")\n",
+					"\n",
+					"print(f\"Records after flattening: {flattened_df.count()}\")\n",
+					"\n",
+					"flattened_df.printSchema()"
+				],
+				"execution_count": 19
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Load the configured Standardised schema for the selected SharePoint source\n",
+					"\n",
+					"schema_path = (\n",
+					"    f\"abfss://odw-config@{storage_account}/\"\n",
+					"    f\"{definition['Standardised_Table_Definition'].lstrip('/')}\"\n",
+					")\n",
+					"\n",
+					"schema_text = spark.read.text(\n",
+					"    schema_path,\n",
+					"    wholetext=True\n",
+					").first().value\n",
+					"\n",
+					"standardised_schema = StructType.fromJson(\n",
+					"    json.loads(schema_text)\n",
+					")\n",
+					"\n",
+					"print(f\"Standardised schema loaded for: {source_name}\")\n",
+					"print(f\"Number of configured columns: {len(standardised_schema.fields)}\")\n",
+					"\n",
+					"for field in standardised_schema.fields:\n",
+					"    print(f\"{field.name}: {field.dataType.simpleString()}\")"
+				],
+				"execution_count": 20
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Compare RAW columns and data types against the configured Standardised schema\n",
+					"\n",
+					"raw_columns = {\n",
+					"    field.name: field.dataType.simpleString()\n",
+					"    for field in flattened_df.schema.fields\n",
+					"}\n",
+					"\n",
+					"print(\"Column comparison:\\n\")\n",
+					"\n",
+					"for field in standardised_schema.fields:\n",
+					"    column_name = field.name\n",
+					"    expected_type = field.dataType.simpleString()\n",
+					"\n",
+					"    if column_name in raw_columns:\n",
+					"        actual_type = raw_columns[column_name]\n",
+					"\n",
+					"        if actual_type != expected_type:\n",
+					"            print(\n",
+					"                f\"TYPE MISMATCH: {column_name} | \"\n",
+					"                f\"RAW: {actual_type} | \"\n",
+					"                f\"Standardised: {expected_type}\"\n",
+					"            )\n",
+					"    else:\n",
+					"        print(f\"MISSING COLUMN: {column_name}\")\n",
 					""
 				],
-				"execution_count": null
+				"execution_count": 21
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Convert SharePoint array columns to JSON strings\n",
+					"# This preserves all values without changing the number of records.\n",
+					"\n",
+					"from pyspark.sql.functions import col, to_json\n",
+					"from pyspark.sql.types import ArrayType\n",
+					"\n",
+					"converted_df = flattened_df\n",
+					"\n",
+					"for field in standardised_schema.fields:\n",
+					"    if field.name in converted_df.columns:\n",
+					"        raw_field = converted_df.schema[field.name]\n",
+					"\n",
+					"        if (\n",
+					"            isinstance(raw_field.dataType, ArrayType)\n",
+					"            and field.dataType.simpleString() == \"string\"\n",
+					"        ):\n",
+					"            converted_df = converted_df.withColumn(\n",
+					"                field.name,\n",
+					"                to_json(col(f\"`{field.name}`\"))\n",
+					"            )\n",
+					"\n",
+					"print(f\"Records after array conversion: {converted_df.count()}\")\n",
+					"\n",
+					"converted_df.select(\n",
+					"    \"field_9\",\n",
+					"    \"PINSType\",\n",
+					"    \"ONSRegionCode\",\n",
+					"    \"ONSRegionName\"\n",
+					").show(5, truncate=False)"
+				],
+				"execution_count": 22
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Convert SharePoint date columns to Standardised timestamp types\n",
+					"\n",
+					"from pyspark.sql.functions import col, to_timestamp\n",
+					"\n",
+					"timestamp_df = converted_df\n",
+					"\n",
+					"for field in standardised_schema.fields:\n",
+					"    if (\n",
+					"        field.name in timestamp_df.columns\n",
+					"        and field.dataType.simpleString() == \"timestamp\"\n",
+					"    ):\n",
+					"        timestamp_df = timestamp_df.withColumn(\n",
+					"            field.name,\n",
+					"            to_timestamp(col(f\"`{field.name}`\"))\n",
+					"        )\n",
+					"\n",
+					"print(f\"Records after timestamp conversion: {timestamp_df.count()}\")\n",
+					"\n",
+					"timestamp_df.select(\n",
+					"    \"id\",\n",
+					"    \"Created\",\n",
+					"    \"Modified\"\n",
+					").show(5, truncate=False)\n",
+					"\n",
+					"timestamp_df.select(\n",
+					"    \"Created\",\n",
+					"    \"Modified\"\n",
+					").printSchema()"
+				],
+				"execution_count": 23
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Check available SharePoint fields and metadata\n",
+					"\n",
+					"print(\"Available RAW item columns:\")\n",
+					"for field in raw_df.schema[\"value\"].dataType.elementType.fields:\n",
+					"    print(field.name)\n",
+					"\n",
+					"print(\"\\nFields available in flattened data:\")\n",
+					"print(flattened_df.columns)\n",
+					"\n",
+					"print(\"\\nMissing Standardised source columns:\")\n",
+					"for column_name in [\n",
+					"    \"LPACode\",\n",
+					"    \"LocalAuthorityCode\",\n",
+					"    \"Author\",\n",
+					"    \"Editor\"\n",
+					"]:\n",
+					"    print(\n",
+					"        f\"{column_name}: \"\n",
+					"        f\"{'Present' if column_name in flattened_df.columns else 'Missing'}\"\n",
+					"    )"
+				],
+				"execution_count": 24
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Inspect SharePoint creator and editor metadata\n",
+					"# Read-only: no changes to Standardised data\n",
+					"\n",
+					"metadata_df = raw_df.select(\n",
+					"    explode_outer(col(\"value\")).alias(\"item\")\n",
+					")\n",
+					"\n",
+					"metadata_df.select(\n",
+					"    col(\"item.id\").alias(\"id\"),\n",
+					"    col(\"item.createdBy.user.displayName\").alias(\"created_by\"),\n",
+					"    col(\"item.lastModifiedBy.user.displayName\").alias(\"modified_by\")\n",
+					").show(5, truncate=False)"
+				],
+				"execution_count": 25
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Add SharePoint Author and Editor metadata\n",
+					"\n",
+					"from pyspark.sql.functions import col\n",
+					"\n",
+					"metadata_columns_df = timestamp_df.select(\n",
+					"    \"*\",\n",
+					"    col(\"sharepoint_item_id\")\n",
+					")\n",
+					"\n",
+					"# Retrieve creator and editor details from the original RAW records\n",
+					"user_metadata_df = raw_df.select(\n",
+					"    explode_outer(col(\"value\")).alias(\"item\")\n",
+					").select(\n",
+					"    col(\"item.id\").alias(\"sharepoint_item_id\"),\n",
+					"    col(\"item.createdBy.user.displayName\").alias(\"Author\"),\n",
+					"    col(\"item.lastModifiedBy.user.displayName\").alias(\"Editor\")\n",
+					")\n",
+					"\n",
+					"# Join metadata to the flattened records\n",
+					"enriched_df = timestamp_df.join(\n",
+					"    user_metadata_df,\n",
+					"    on=\"sharepoint_item_id\",\n",
+					"    how=\"left\"\n",
+					")\n",
+					"\n",
+					"print(f\"Records after adding metadata: {enriched_df.count()}\")\n",
+					"\n",
+					"enriched_df.select(\n",
+					"    \"id\",\n",
+					"    \"Author\",\n",
+					"    \"Editor\"\n",
+					").show(5, truncate=False)"
+				],
+				"execution_count": 26
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Inspect potential source fields for missing Standardised columns\n",
+					"# Read-only investigation\n",
+					"\n",
+					"enriched_df.select(\n",
+					"    \"id\",\n",
+					"    \"Title\",\n",
+					"    \"field_1\",\n",
+					"    \"field_2\",\n",
+					"    \"field_3\",\n",
+					"    \"LPACode\" if \"LPACode\" in enriched_df.columns else \"Title\"\n",
+					").show(15, truncate=False)"
+				],
+				"execution_count": 27
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Add missing nullable columns from the configured Standardised schema\n",
+					"# Do not generate values for missing source fields\n",
+					"\n",
+					"from pyspark.sql.functions import lit\n",
+					"\n",
+					"schema_aligned_df = enriched_df\n",
+					"\n",
+					"for field in standardised_schema.fields:\n",
+					"    if field.name not in schema_aligned_df.columns and field.nullable:\n",
+					"        schema_aligned_df = schema_aligned_df.withColumn(\n",
+					"            field.name,\n",
+					"            lit(None).cast(field.dataType)\n",
+					"        )\n",
+					"\n",
+					"print(f\"Records after adding nullable columns: {schema_aligned_df.count()}\")\n",
+					"\n",
+					"print(\"Missing nullable columns added:\")\n",
+					"for field in standardised_schema.fields:\n",
+					"    if field.name not in enriched_df.columns and field.nullable:\n",
+					"        print(field.name)"
+				],
+				"execution_count": 28
 			}
 		]
 	}
