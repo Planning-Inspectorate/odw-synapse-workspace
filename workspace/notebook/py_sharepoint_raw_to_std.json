@@ -21,7 +21,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "1f660d56-d77f-49e3-baa0-1786de1e2e7c"
+				"spark.autotune.trackingId": "99f67292-64a2-4195-9415-563d714acb53"
 			}
 		},
 		"metadata": {
@@ -111,7 +111,7 @@
 					")\n",
 					"from pyspark.sql.types import StructType, ArrayType, StringType"
 				],
-				"execution_count": 29
+				"execution_count": 68
 			},
 			{
 				"cell_type": "code",
@@ -119,14 +119,14 @@
 					"source_name = \"planning_body_list_sharepoint\"\n",
 					"date_folder = \"\""
 				],
-				"execution_count": 30
+				"execution_count": 69
 			},
 			{
 				"cell_type": "code",
 				"source": [
 					"%run /utils/py_mount_storage"
 				],
-				"execution_count": 31
+				"execution_count": 70
 			},
 			{
 				"cell_type": "code",
@@ -135,7 +135,7 @@
 					"\n",
 					"storage_account = mssparkutils.notebook.run('/utils/py_utils_get_storage_account')"
 				],
-				"execution_count": 32
+				"execution_count": 71
 			},
 			{
 				"cell_type": "code",
@@ -170,12 +170,11 @@
 					"print(f\"Standardised table: {definition['Standardised_Table_Name']}\")\n",
 					"print(f\"Schema: {definition['Standardised_Table_Definition']}\")"
 				],
-				"execution_count": 33
+				"execution_count": 72
 			},
 			{
 				"cell_type": "code",
 				"source": [
-					"\n",
 					"raw_base_path = (\n",
 					"    f\"abfss://odw-raw@{storage_account}/\"\n",
 					"    f\"{definition['Source_Folder']}/\"\n",
@@ -217,15 +216,11 @@
 					"print(\"RAW JSON schema:\")\n",
 					"raw_df.printSchema()"
 				],
-				"execution_count": 34
+				"execution_count": 73
 			},
 			{
 				"cell_type": "code",
 				"source": [
-					"# Extract individual SharePoint list items from the Graph response\n",
-					"\n",
-					"from pyspark.sql.functions import explode_outer, col\n",
-					"\n",
 					"items_df = raw_df.select(\n",
 					"    explode_outer(col(\"value\")).alias(\"item\")\n",
 					")\n",
@@ -243,14 +238,11 @@
 					"\n",
 					"records_df.printSchema()"
 				],
-				"execution_count": 35
+				"execution_count": 74
 			},
 			{
 				"cell_type": "code",
 				"source": [
-					"\n",
-					"from pyspark.sql.functions import col\n",
-					"\n",
 					"flattened_df = records_df.select(\n",
 					"    col(\"sharepoint_item_id\"),\n",
 					"    col(\"fields.*\")\n",
@@ -260,7 +252,7 @@
 					"\n",
 					"flattened_df.printSchema()"
 				],
-				"execution_count": 36
+				"execution_count": 75
 			},
 			{
 				"cell_type": "code",
@@ -285,7 +277,7 @@
 					"for field in standardised_schema.fields:\n",
 					"    print(f\"{field.name}: {field.dataType.simpleString()}\")"
 				],
-				"execution_count": 37
+				"execution_count": 76
 			},
 			{
 				"cell_type": "code",
@@ -316,14 +308,11 @@
 					"        print(f\"MISSING COLUMN: {column_name}\")\n",
 					""
 				],
-				"execution_count": 38
+				"execution_count": 77
 			},
 			{
 				"cell_type": "code",
 				"source": [
-					"from pyspark.sql.functions import col, to_json\n",
-					"from pyspark.sql.types import ArrayType\n",
-					"\n",
 					"converted_df = flattened_df\n",
 					"\n",
 					"for field in standardised_schema.fields:\n",
@@ -348,13 +337,11 @@
 					"    \"ONSRegionName\"\n",
 					").show(5, truncate=False)"
 				],
-				"execution_count": 39
+				"execution_count": 78
 			},
 			{
 				"cell_type": "code",
 				"source": [
-					"from pyspark.sql.functions import col, to_timestamp\n",
-					"\n",
 					"timestamp_df = converted_df\n",
 					"\n",
 					"for field in standardised_schema.fields:\n",
@@ -380,7 +367,7 @@
 					"    \"Modified\"\n",
 					").printSchema()"
 				],
-				"execution_count": 40
+				"execution_count": 79
 			},
 			{
 				"cell_type": "code",
@@ -404,7 +391,7 @@
 					"        f\"{'Present' if column_name in flattened_df.columns else 'Missing'}\"\n",
 					"    )"
 				],
-				"execution_count": 41
+				"execution_count": 80
 			},
 			{
 				"cell_type": "code",
@@ -419,13 +406,11 @@
 					"    col(\"item.lastModifiedBy.user.displayName\").alias(\"modified_by\")\n",
 					").show(5, truncate=False)"
 				],
-				"execution_count": 42
+				"execution_count": 81
 			},
 			{
 				"cell_type": "code",
 				"source": [
-					"from pyspark.sql.functions import col\n",
-					"\n",
 					"metadata_columns_df = timestamp_df.select(\n",
 					"    \"*\",\n",
 					"    col(\"sharepoint_item_id\")\n",
@@ -454,7 +439,7 @@
 					"    \"Editor\"\n",
 					").show(5, truncate=False)"
 				],
-				"execution_count": 43
+				"execution_count": 82
 			},
 			{
 				"cell_type": "code",
@@ -468,13 +453,11 @@
 					"    \"LPACode\" if \"LPACode\" in enriched_df.columns else \"Title\"\n",
 					").show(15, truncate=False)"
 				],
-				"execution_count": 44
+				"execution_count": 83
 			},
 			{
 				"cell_type": "code",
 				"source": [
-					"from pyspark.sql.functions import lit\n",
-					"\n",
 					"schema_aligned_df = enriched_df\n",
 					"\n",
 					"for field in standardised_schema.fields:\n",
@@ -491,7 +474,145 @@
 					"    if field.name not in enriched_df.columns and field.nullable:\n",
 					"        print(field.name)"
 				],
-				"execution_count": 45
+				"execution_count": 84
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"metadata_df = (\n",
+					"    schema_aligned_df\n",
+					"    .withColumn(\"ingested_datetime\", current_timestamp())\n",
+					"    .withColumn(\n",
+					"        \"expected_from\",\n",
+					"        to_timestamp(lit(selected_date), \"yyyy-MM-dd\")\n",
+					"    )\n",
+					")\n",
+					"\n",
+					"print(f\"Records after adding metadata: {metadata_df.count()}\")\n",
+					"\n",
+					"metadata_df.select(\n",
+					"    \"id\",\n",
+					"    \"ingested_datetime\",\n",
+					"    \"expected_from\"\n",
+					").show(5, truncate=False)"
+				],
+				"execution_count": 85
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"final_metadata_df = metadata_df.withColumn(\n",
+					"    \"expected_to\",\n",
+					"    expr(\"expected_from + INTERVAL 1 DAY\")\n",
+					")\n",
+					"\n",
+					"print(f\"Records after adding expected_to: {final_metadata_df.count()}\")\n",
+					"\n",
+					"final_metadata_df.select(\n",
+					"    \"id\",\n",
+					"    \"expected_from\",\n",
+					"    \"expected_to\"\n",
+					").show(5, truncate=False)"
+				],
+				"execution_count": 86
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"standardised_df = final_metadata_df.select(\n",
+					"    *[\n",
+					"        col(f\"`{field.name}`\").cast(field.dataType).alias(field.name)\n",
+					"        for field in standardised_schema.fields\n",
+					"    ]\n",
+					")\n",
+					"\n",
+					"print(f\"Records after schema alignment: {standardised_df.count()}\")\n",
+					"print(f\"Columns: {len(standardised_df.columns)}\")\n",
+					"\n",
+					"standardised_df.printSchema()"
+				],
+				"execution_count": 87
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"standardised_df = final_metadata_df.select(\n",
+					"    *[\n",
+					"        col(f\"`{field.name}`\").cast(field.dataType).alias(field.name)\n",
+					"        for field in standardised_schema.fields\n",
+					"    ]\n",
+					")\n",
+					"\n",
+					"print(f\"Records after schema alignment: {standardised_df.count()}\")\n",
+					"print(f\"Columns: {len(standardised_df.columns)}\")\n",
+					"\n",
+					"standardised_df.printSchema()"
+				],
+				"execution_count": 88
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Validate records before writing to Standardised\n",
+					"\n",
+					"from pyspark.sql.functions import countDistinct, sum as spark_sum, when\n",
+					"\n",
+					"validation_df = standardised_df.agg(\n",
+					"    count(\"*\").alias(\"total_records\"),\n",
+					"    countDistinct(\"id\").alias(\"unique_ids\"),\n",
+					"    spark_sum(when(col(\"id\").isNull(), 1).otherwise(0)).alias(\"null_ids\"),\n",
+					"    spark_sum(when(col(\"expected_from\").isNull(), 1).otherwise(0)).alias(\"null_expected_from\"),\n",
+					"    spark_sum(when(col(\"expected_to\").isNull(), 1).otherwise(0)).alias(\"null_expected_to\")\n",
+					")\n",
+					"\n",
+					"validation_df.show(truncate=False)\n",
+					""
+				],
+				"execution_count": 89
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"timestamp_validation_df = standardised_df.agg(\n",
+					"    count(\"*\").alias(\"total_records\"),\n",
+					"    spark_sum(\n",
+					"        when(col(\"Created\").isNull(), 1).otherwise(0)\n",
+					"    ).alias(\"null_created\"),\n",
+					"    spark_sum(\n",
+					"        when(col(\"Modified\").isNull(), 1).otherwise(0)\n",
+					"    ).alias(\"null_modified\")\n",
+					")\n",
+					"\n",
+					"timestamp_validation_df.show(truncate=False)"
+				],
+				"execution_count": 90
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Check for values lost during Standardised type conversion\n",
+					"\n",
+					"for field in standardised_schema.fields:\n",
+					"    column_name = field.name\n",
+					"\n",
+					"    if column_name in enriched_df.columns:\n",
+					"        raw_non_null = enriched_df.filter(\n",
+					"            col(f\"`{column_name}`\").isNotNull()\n",
+					"        ).count()\n",
+					"\n",
+					"        std_non_null = standardised_df.filter(\n",
+					"            col(f\"`{column_name}`\").isNotNull()\n",
+					"        ).count()\n",
+					"\n",
+					"        if std_non_null < raw_non_null:\n",
+					"            print(\n",
+					"                f\"Potential data loss: {column_name} | \"\n",
+					"                f\"Before: {raw_non_null} | After: {std_non_null}\"\n",
+					"            )\n",
+					"\n",
+					"print(\"Conversion check completed.\")"
+				],
+				"execution_count": 91
 			}
 		]
 	}
