@@ -20,12 +20,12 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "fc62fe50-041d-49ec-95e9-9845208dfc69"
+				"spark.autotune.trackingId": "b910376c-4ff7-43c7-816e-8e53040660a6"
 			}
 		},
 		"metadata": {
 			"saveOutput": true,
-			"enableDebugMode": true,
+			"enableDebugMode": false,
 			"kernelspec": {
 				"name": "synapse_pyspark",
 				"display_name": "Synapse PySpark"
@@ -102,9 +102,9 @@
 					]
 				},
 				"source": [
-					"entity_name = ''"
+					"entity_name = 'nsip-project'"
 				],
-				"execution_count": null
+				"execution_count": 120
 			},
 			{
 				"cell_type": "code",
@@ -131,7 +131,7 @@
 					"from pyspark.sql.window import Window\r\n",
 					"from pyspark.sql.types import LongType"
 				],
-				"execution_count": null
+				"execution_count": 121
 			},
 			{
 				"cell_type": "code",
@@ -149,7 +149,7 @@
 				"source": [
 					"%run utils/py_logging_decorator"
 				],
-				"execution_count": null
+				"execution_count": 122
 			},
 			{
 				"cell_type": "code",
@@ -167,7 +167,7 @@
 				"source": [
 					"%run service-bus/py_spark_df_ingestion_functions"
 				],
-				"execution_count": null
+				"execution_count": 123
 			},
 			{
 				"cell_type": "markdown",
@@ -187,7 +187,7 @@
 				"source": [
 					"%run utils/py_applicationinsights"
 				],
-				"execution_count": null
+				"execution_count": 124
 			},
 			{
 				"cell_type": "code",
@@ -198,7 +198,7 @@
 					"delete_count = 0\r\n",
 					"error_message=''"
 				],
-				"execution_count": null
+				"execution_count": 125
 			},
 			{
 				"cell_type": "markdown",
@@ -245,7 +245,7 @@
 					"        error_message = f\"Failed to read definition for {entity_name} {str(e)[:800]}\"\r\n",
 					"        end_exec_time = datetime.now()    "
 				],
-				"execution_count": null
+				"execution_count": 127
 			},
 			{
 				"cell_type": "markdown",
@@ -286,7 +286,7 @@
 					"hrm_incremental_key: str = definition[\"Harmonised_Incremental_Key\"]\r\n",
 					"entity_primary_key: str = definition[\"Entity_Primary_Key\"]"
 				],
-				"execution_count": null
+				"execution_count": 128
 			},
 			{
 				"cell_type": "markdown",
@@ -349,7 +349,7 @@
 					"\r\n",
 					"        return df"
 				],
-				"execution_count": null
+				"execution_count": 129
 			},
 			{
 				"cell_type": "code",
@@ -365,22 +365,36 @@
 					}
 				},
 				"source": [
-					"if not error_message:\r\n",
-					"    @logging_to_appins\r\n",
-					"    def insert_rows_in_df(source_df: DataFrame, target_df: DataFrame, incremental_key: str) -> DataFrame:\r\n",
-					"        try:\r\n",
-					"            # appending the incremental key\r\n",
-					"            max_id: int = target_df.count()\r\n",
+					"@logging_to_appins\r\n",
+					"def insert_rows_in_df(source_df: DataFrame, target_df: DataFrame, incremental_key: str) -> DataFrame:\r\n",
 					"\r\n",
-					"            w: Window = Window.orderBy(lit(1))\r\n",
-					"            source_df: DataFrame = source_df.withColumn(incremental_key, (max_id + row_number().over(w)).cast(LongType()))\r\n",
+					"    try:\r\n",
 					"\r\n",
-					"        except Exception as e:\r\n",
-					"            error_message = f\"Error in creating source data frame : {str(e)[:800]}\"\r\n",
-					"            end_exec_time = datetime.now()  \r\n",
-					"        return target_df.union(source_df)"
+					"        # Get max existing surrogate key\r\n",
+					"        max_id = target_df.agg(\r\n",
+					"            F.max(F.col(incremental_key))\r\n",
+					"        ).collect()[0][0]\r\n",
+					"\r\n",
+					"        if max_id is None:\r\n",
+					"            max_id = 0\r\n",
+					"\r\n",
+					"        # Generate new surrogate keys\r\n",
+					"        window_spec = Window.orderBy(F.monotonically_increasing_id())\r\n",
+					"\r\n",
+					"        source_df = source_df.withColumn(\r\n",
+					"            incremental_key,\r\n",
+					"            (F.row_number().over(window_spec) + F.lit(max_id)).cast(\"long\")\r\n",
+					"        )\r\n",
+					"\r\n",
+					"    except Exception as e:\r\n",
+					"\r\n",
+					"        error_message = f\"Error in creating source data frame : {str(e)[:800]}\"\r\n",
+					"        end_exec_time = datetime.now()\r\n",
+					"        raise Exception(error_message)\r\n",
+					"\r\n",
+					"    return target_df.unionByName(source_df)"
 				],
-				"execution_count": null
+				"execution_count": 130
 			},
 			{
 				"cell_type": "markdown",
@@ -468,7 +482,7 @@
 					"            \r\n",
 					"            return (latest_ingestion, create_df, update_df, delete_df, target_df)"
 				],
-				"execution_count": null
+				"execution_count": 131
 			},
 			{
 				"cell_type": "code",
@@ -505,7 +519,7 @@
 					"        end_exec_time = datetime.now()\r\n",
 					"        mssparkutils.notebook.exit('')"
 				],
-				"execution_count": null
+				"execution_count": 132
 			},
 			{
 				"cell_type": "markdown",
@@ -544,7 +558,7 @@
 					"        error_message = f\"Error while aligning schemas and dropping message_type: {str(e)[:800]}\"\r\n",
 					"        end_exec_time = datetime.now()"
 				],
-				"execution_count": null
+				"execution_count": 133
 			},
 			{
 				"cell_type": "code",
@@ -569,7 +583,7 @@
 					"        error_message = f\"Error during compare_and_merge_schema: {str(e)[:800]}\"\r\n",
 					"        end_exec_time = datetime.now()"
 				],
-				"execution_count": null
+				"execution_count": 134
 			},
 			{
 				"cell_type": "markdown",
@@ -616,7 +630,7 @@
 					"        error_message = f\"Error while re-fetching data and re-aligning schema: {str(e)[:800]}\"\r\n",
 					"        end_exec_time = datetime.now()"
 				],
-				"execution_count": null
+				"execution_count": 135
 			},
 			{
 				"cell_type": "code",
@@ -638,7 +652,7 @@
 					"print(f\"Delete: {delete_df.count()}\")\r\n",
 					"print(f\"Target: {target_df.count()}\")"
 				],
-				"execution_count": null
+				"execution_count": 136
 			},
 			{
 				"cell_type": "markdown",
@@ -693,7 +707,7 @@
 					"        error_message = f\"Error during duplicate removal: {str(e)[:800]}\"\r\n",
 					"        end_exec_time = datetime.now()"
 				],
-				"execution_count": null
+				"execution_count": 137
 			},
 			{
 				"cell_type": "markdown",
@@ -734,7 +748,7 @@
 					"print(f\"Delete: {delete_count}\")\r\n",
 					"print(f\"Target: {target_count}\")"
 				],
-				"execution_count": null
+				"execution_count": 138
 			},
 			{
 				"cell_type": "markdown",
@@ -751,29 +765,23 @@
 			},
 			{
 				"cell_type": "code",
-				"metadata": {
-					"jupyter": {
-						"source_hidden": false,
-						"outputs_hidden": false
-					},
-					"nteract": {
-						"transient": {
-							"deleting": false
-						}
-					}
-				},
 				"source": [
 					"if not error_message:\r\n",
 					"    try:\r\n",
 					"        if insert_count > 0:\r\n",
+					"            create_df = create_df.cache()\r\n",
+					"            create_df.count()   # materialise before numbering\r\n",
+					"\r\n",
 					"            target_df = insert_rows_in_df(create_df, target_df, hrm_incremental_key)\r\n",
-					"            \r\n",
+					"            target_df = target_df.cache()\r\n",
+					"            target_df.count()\r\n",
+					"\r\n",
 					"        logInfo(f\"New rows: {insert_count}\\nTarget dataframe: {target_df.count()}\")\r\n",
 					"    except Exception as e:\r\n",
 					"        error_message = f\"Error while handling new rows (create): {str(e)[:800]}\"\r\n",
 					"        end_exec_time = datetime.now()"
 				],
-				"execution_count": null
+				"execution_count": 139
 			},
 			{
 				"cell_type": "markdown",
@@ -850,7 +858,7 @@
 					"\r\n",
 					"    logInfo(f\"Updated rows: {update_df.count()}\\nTarget dataframe: {target_df.count()}\")"
 				],
-				"execution_count": null
+				"execution_count": 140
 			},
 			{
 				"cell_type": "markdown",
@@ -884,7 +892,7 @@
 					"else:\r\n",
 					"    logInfo(\"No deleted messages\")"
 				],
-				"execution_count": null
+				"execution_count": 141
 			},
 			{
 				"cell_type": "markdown",
@@ -926,7 +934,7 @@
 					"        error_message = f\"Error preparing deleted rows ValidTo/IsActive: {str(e)[:800]}\"\r\n",
 					"        end_exec_time = datetime.now()"
 				],
-				"execution_count": null
+				"execution_count": 142
 			},
 			{
 				"cell_type": "markdown",
@@ -980,7 +988,7 @@
 					"        error_message = f\"Error updating ValidTo in target_df for deleted rows: {str(e)[:800]}\"\r\n",
 					"        end_exec_time = datetime.now()"
 				],
-				"execution_count": null
+				"execution_count": 143
 			},
 			{
 				"cell_type": "markdown",
@@ -1026,7 +1034,7 @@
 					"        error_message = f\"Error updating IsActive flags for deleted primary keys: {str(e)[:800]}\"\r\n",
 					"        end_exec_time = datetime.now()"
 				],
-				"execution_count": null
+				"execution_count": 144
 			},
 			{
 				"cell_type": "markdown",
@@ -1065,7 +1073,7 @@
 					"        error_message = f\"Error inserting deleted rows into target_df: {str(e)[:800]}\"\r\n",
 					"        end_exec_time = datetime.now()"
 				],
-				"execution_count": null
+				"execution_count": 145
 			},
 			{
 				"cell_type": "markdown",
@@ -1103,7 +1111,7 @@
 					"        error_message = f\"Error deduping target_df: {str(e)[:800]}\"\r\n",
 					"        end_exec_time = datetime.now()"
 				],
-				"execution_count": null
+				"execution_count": 146
 			},
 			{
 				"cell_type": "markdown",
@@ -1150,7 +1158,7 @@
 					"        error_message = f\"Error appending data to the harmonised layer table : {str(e)[:800]}\"\r\n",
 					"        end_exec_time = datetime.now()"
 				],
-				"execution_count": null
+				"execution_count": 147
 			},
 			{
 				"cell_type": "code",
@@ -1191,7 +1199,7 @@
 					"    # If telemetry fails, at least print the error; typically we still exit the notebook.\r\n",
 					"    print(f\"Error in telemetry/log_telemetry_and_exit: {str(e)[:800]}\")"
 				],
-				"execution_count": null
+				"execution_count": 148
 			}
 		]
 	}
