@@ -1,0 +1,305 @@
+from odw.core.etl.transformation.harmonised.harmonisation_process import (
+    HarmonisationProcess,
+)
+from odw.core.etl.etl_result import ETLResult, ETLSuccessResult
+from odw.core.io.synapse_table_data_io import SynapseTableDataIO
+from odw.core.util.logging_util import LoggingUtil
+from odw.core.util.util import Util
+import pyspark.sql.functions as F
+from pyspark.sql import DataFrame
+from pyspark.errors.exceptions.captured import AnalysisException
+from pyspark.sql.types import (
+    StringType,
+    StructField,
+    StructType,
+    ArrayType,
+    IntegerType,
+    LongType,
+    BooleanType,
+    TimestampType
+)
+from datetime import datetime
+from typing import Any, Dict, Iterable, Type
+from collections.abc import Callable
+
+
+HARMONISED_TABLE_COLUMNS = {
+    "plans_case": (
+        #"plans_case_id",  # Must be generated
+        "id",  # AKA caseId
+        #"casework_fact_key",  # Where does this come from?
+        "caseReference",
+        "planTitle",
+        "planType",
+        "planBand",
+        "intentionToCommenceDate",
+        "expectedSubmissionForExaminationDate",
+        "expectedPublicationDate",
+        "createdDate",
+        #"updatedDate",  # Where does this come from?
+        "deletedDate",
+        "gateway1ExpectedDate",
+        "gateway1ActualDate",
+        "slaSentDate",
+        "slaReceivedDate",
+        "dsaCurrentAndValid",
+        "gateway2ExpectedDate",
+        "gateway2ActualDate",
+        "gateway2ReportIssuedDate",
+        "reportPublishedByLpaDate",
+        "workshopDocumentUploadedDate",
+        "gateway3ExpectedDate",
+        "gateway3ActualDate",
+        "completionDate",
+        "actualSubmissionForExaminationDate",
+        "examinationWebsite",
+        "letterSentToMHCLGDate",
+        "letterIssueDate",
+        "qaDate",
+        "reportSentToPanelDate",
+        "panelResponseToInspectorDate",
+        "factCheckDateReceivedFromInspector",
+        "factCheckDueDate",
+        "factCheckActualDate",
+        "factCheckReceivedBackFromLPADate",
+        "finalReportIssueDate",
+        "withdrawnDate",
+        "examinationOutcome",
+        "examinationOutcomeDate",
+        "adoptionDate",
+        "approvedForCilDate",
+        "message_id"
+    ),
+    "plans_case_contact": (
+        #"case_contact_id",  # Must be generated
+        #"casework_fact_key",  # What is this?
+        "contact_id",
+        "message_id"
+    ),
+    "plans_contact": (
+        #"contact_id",  # Must be generated
+        "id",
+        "contactRole",
+        "firstName",
+        "lastName",
+        "emailAddress",
+        "phone",
+        "pinsLpaCode",
+        "startDate",
+        "endDate",
+        "message_id"
+    ),
+    "plans_case_lpa": (
+        "case_lpa_id",
+        #"casework_fact_key",  # What is this?
+        "pinsLpaCode",
+        "message_id"
+    ),
+    "plans_case_inspector": (
+        "case_inspector_id",
+        #"casework_fact_key",  # What is this?
+        "inspector_id",
+        "inspector_role",
+        "appointmentDate",
+        "endDate",
+        "message_id"
+    ),
+    "plans_case_case_officer": (
+        "case_case_officer_id",
+        "caseOfficerId",
+        #"casework_fact_key",  # What is this?
+        "message_id"
+    ),
+    "plans_plan_pause": (
+        "plan_pause_id",
+        #"casework_fact_key",  # What is this?
+        "pause_id",
+        "planPauseStartDate",
+        "planPauseEndDate",
+        "message_id"
+    ),
+    "plans_gateway3_submission_history": (
+        "gateway3_submission_history_id",
+        #"casework_fact_key",  # What is this?
+        "gateway3_submission_id",
+        "decision",
+        "completionDate",
+        "submittedDate",
+        "message_id"
+    ),
+    "casework_fact": (
+        "casework_fact_id",
+        #"casework_fact_key",  # What is this?
+        "updatedDate",
+        "sourceUid",
+        "reference",
+        "caseworkType",
+        "createdDate",
+        "status",
+        "message_id"
+    )
+}
+
+class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
+    STANDARDISED_DB = "odw_standardised_db"
+    STANDARDISED_TABLE = "sb_plans_case"
+    HARMONISED_DB = "odw_harmonised_db"
+    HARMONISED_TABLES = (
+        "plans_case_contact",
+        "plans_gateway3_submission_history",
+        "plans_contact",
+        "plans_case_lpa",
+        "plans_case",
+        "plans_case_case_officer",
+        "plans_case_inspector"
+    )
+
+    @classmethod
+    def get_name(cls) -> str:
+        return "Local Plans Case Harmonisation Process"
+
+    def _try_load_harmonised_table(self, table_name: str):
+        try:
+            return SynapseTableDataIO().read(
+                spark=self.spark,
+                database_name=self.HARMONISED_DB,
+                table_name=table_name,
+                file_format="delta",
+            )
+        except AnalysisException:
+            LoggingUtil().log_info(
+                f"Failed to load the harmonised table '{self.HARMONISED_DB}.{table_name}', assuming the table does not exist"
+            )
+
+    def load_data(self, **kwargs) -> Dict[str, DataFrame]:
+        # Load the standardised data
+        try:
+            standardised_data = SynapseTableDataIO().read(
+                spark=self.spark,
+                database_name=self.STANDARDISED_DB,
+                table_name=self.STANDARDISED_TABLE,
+                file_format="delta",
+            )
+        except AnalysisException:
+            standardised_data = None
+        if not standardised_data:
+            raise RuntimeError(f"Could not find the standardised table '{self.STANDARDISED_DB}.{self.STANDARDISED_TABLE}'")
+        # Load the harmonised layer
+        #harmonised_data = {
+        #    f"harmonised_{table_name}": self._try_load_harmonised_table(table_name)
+        #    for table_name in self.HARMONISED_TABLES
+        #}
+        harmonised_data = {}
+        return {"sb_plans_case": standardised_data} | harmonised_data
+
+    def _harmonise_table(self, data: DataFrame, column_names: Iterable[str]) -> DataFrame:
+        # Todo confirm values for these cols
+        admin_cols = {
+            "ODTSourceSystem": F.lit("local-plans"),
+            "SourceSystemID": F.lit("1"),
+            "ingestionDate": F.current_timestamp(),
+            "message_id": F.col("message_id"),
+            "validTo": F.lit(None).cast(TimestampType()),
+            "RowID": F.lit(None).cast(StringType()),
+            "isActive": F.lit("Y")
+        }
+        harmonised_data = data.withColumns(
+            admin_cols
+        )
+        return harmonised_data
+
+    def _harmonise_plans_case(self, data: DataFrame) -> DataFrame:
+        col_mapping = {
+            "plans_case_id": F.lit(1).cast(IntegerType()),  # Placeholder
+            "caseId": F.col("id").cast(StringType()),
+            "casework_fact_key": F.lit(None).cast(IntegerType()),  # Placeholder
+            "caseReference": F.col("caseReference").cast(StringType()),
+            "planTitle": F.col("planTitle").cast(StringType()),
+            "planType": F.col("planType").cast(StringType()),
+            "planBand": F.col("planBand").cast(IntegerType()),
+            "intentionToCommenceDate": F.col("intentionToCommenceDate").cast(StringType()),
+            "expectedSubmissionForExaminationDate": F.col("expectedSubmissionForExaminationDate").cast(TimestampType()),
+            "expectedPublicationDate": F.col("expectedPublicationDate").cast(TimestampType()),
+            "createdDate": F.col("createdDate").cast(TimestampType()),
+            "updatedDate": F.lit(None).cast(TimestampType()),  # Placeholder
+            "deletedDate": F.col("deletedDate").cast(TimestampType()),
+            "gateway1ExpectedDate": F.col("gateway1ExpectedDate").cast(TimestampType()),
+            "gateway1ActualDate": F.col("gateway1ActualDate").cast(TimestampType()),
+            "slaSentDate": F.col("slaSentDate").cast(TimestampType()),
+            "slaReceivedDate": F.col("slaReceivedDate").cast(TimestampType()),
+            "dsaCurrentAndValid": F.col("dsaCurrentAndValid").cast(StringType()),
+            "gateway2ExpectedDate": F.col("gateway2ExpectedDate").cast(TimestampType()),
+            "gateway2ActualDate": F.col("gateway2ActualDate").cast(TimestampType()),
+            "gateway2ReportIssuedDate": F.col("gateway2ReportIssuedDate").cast(TimestampType()),
+            "reportPublishedByLpaDate": F.col("reportPublishedByLpaDate").cast(TimestampType()),
+            "workshopDocumentUploadedDate": F.col("workshopDocumentUploadedDate").cast(TimestampType()),
+            "gateway3ExpectedDate": F.col("gateway3ExpectedDate").cast(TimestampType()),
+            "gateway3ActualDate": F.col("gateway3ActualDate").cast(TimestampType()),
+            "completionDate": F.col("completionDate").cast(TimestampType()),
+            "actualSubmissionForExaminationDate": F.col("actualSubmissionForExaminationDate").cast(TimestampType()),
+            "examinationWebsite": F.col("examinationWebsite").cast(StringType()),
+            "letterSentToMHCLGDate": F.col("letterSentToMHCLGDate").cast(TimestampType()),
+            "letterIssueDate": F.col("letterIssueDate").cast(TimestampType()),
+            "qaDate": F.col("qaDate").cast(TimestampType()),
+            "reportSentToPanelDate": F.col("reportSentToPanelDate").cast(TimestampType()),
+            "panelResponseToInspectorDate": F.col("panelResponseToInspectorDate").cast(TimestampType()),
+            "factCheckDateReceivedFromInspector": F.col("factCheckDateReceivedFromInspector").cast(TimestampType()),
+            "factCheckDueDate": F.col("factCheckDueDate").cast(TimestampType()),
+            "factCheckActualDate": F.col("factCheckActualDate").cast(TimestampType()),
+            "factCheckReceivedBackFromLPADate": F.col("factCheckReceivedBackFromLPADate").cast(TimestampType()),
+            "finalReportIssueDate": F.col("finalReportIssueDate").cast(TimestampType()),
+            "withdrawnDate": F.col("withdrawnDate").cast(TimestampType()),
+            "examinationOutcome": F.col("examinationOutcome").cast(StringType()),
+            "examinationOutcomeDate": F.col("examinationOutcomeDate").cast(TimestampType()),
+            "adoptionDate": F.col("adoptionDate").cast(TimestampType()),
+            "approvedForCilDate": F.col("approvedForCilDate").cast(TimestampType()),
+            "message_id": F.col("message_id").cast(StringType()),
+        }
+        mapped_data = data.withColumns(col_mapping).select(list(col_mapping.keys()))
+        return self._harmonise_table(mapped_data, HARMONISED_TABLE_COLUMNS["plans_case"])
+
+    def _harmonise(self, data: DataFrame, table_name: str):
+        table_specific_harmonisations: Dict[str, Callable[[DataFrame], DataFrame]] = {
+            "plans_case": self._harmonise_plans_case
+        }
+        if table_name not in table_specific_harmonisations:
+            return data
+        return table_specific_harmonisations.get(table_name)(data)
+    
+    def process(self, source_data: dict[str, Any], **kwargs):
+        start_exec_time = datetime.now()
+        # Load parameters
+        standardised_data = source_data.get("sb_plans_case", None)
+        if not standardised_data:
+            raise RuntimeError("Standardised local plans case data was not loaded by load_data")
+        harmonised_tables: Dict[str, DataFrame] = {
+            table_name: self._harmonise(standardised_data, table_name)
+            for table_name, _ in HARMONISED_TABLE_COLUMNS.items()
+        }
+        # Need to map id to caseId
+        data_to_write = {
+            f"{self.HARMONISED_DB}.{table_name}": {
+                "data": new_data,
+                "storage_kind": "ADLSG2-Delta",
+                "database_name": "odw_harmonised_db",
+                "table_name": table_name,
+                "storage_endpoint": Util.get_storage_account(),
+                "container_name": "odw-harmonised",
+                "blob_path": table_name,
+            }
+            for table_name, new_data in harmonised_tables.items()
+        }
+        insert_count = sum(new_data.count() for new_data in harmonised_tables.values())
+        end_exec_time = datetime.now()
+        return data_to_write, ETLSuccessResult(
+            metadata=ETLResult.ETLResultMetadata(
+                start_execution_time=start_exec_time,
+                end_execution_time=end_exec_time,
+                table_name=",".join(data_to_write.keys()),
+                insert_count=insert_count,
+                update_count=0,
+                delete_count=0,
+                activity_type=self.__class__.__name__,
+                duration_seconds=(end_exec_time - start_exec_time).total_seconds(),
+            )
+        )
