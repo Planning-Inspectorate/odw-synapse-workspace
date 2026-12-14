@@ -21,7 +21,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "0a1a1875-89be-4165-98ef-88947c698982"
+				"spark.autotune.trackingId": "29975b0a-e040-47d8-bf8c-eeecfe2c4ef6"
 			}
 		},
 		"metadata": {
@@ -108,7 +108,7 @@
 					"update_count = 0\n",
 					"delete_count = 0"
 				],
-				"execution_count": 173
+				"execution_count": 282
 			},
 			{
 				"cell_type": "code",
@@ -127,7 +127,7 @@
 					"\n",
 					"from delta.tables import DeltaTable"
 				],
-				"execution_count": 174
+				"execution_count": 283
 			},
 			{
 				"cell_type": "code",
@@ -138,28 +138,28 @@
 					"source_name = \"planning_body_list_sharepoint\"\n",
 					"date_folder = \"\""
 				],
-				"execution_count": 175
+				"execution_count": 284
 			},
 			{
 				"cell_type": "code",
 				"source": [
 					"%run /utils/py_mount_storage"
 				],
-				"execution_count": 176
+				"execution_count": 285
 			},
 			{
 				"cell_type": "code",
 				"source": [
 					"%run /utils/py_logging_decorator"
 				],
-				"execution_count": 177
+				"execution_count": 286
 			},
 			{
 				"cell_type": "code",
 				"source": [
 					"%run /utils/py_applicationinsights"
 				],
-				"execution_count": 178
+				"execution_count": 287
 			},
 			{
 				"cell_type": "code",
@@ -179,7 +179,7 @@
 					"delete_count = 0\n",
 					"error_message = \"\""
 				],
-				"execution_count": 179
+				"execution_count": 288
 			},
 			{
 				"cell_type": "code",
@@ -225,7 +225,7 @@
 					"    error_message = str(e)\n",
 					"    logException(e)"
 				],
-				"execution_count": 180
+				"execution_count": 289
 			},
 			{
 				"cell_type": "code",
@@ -286,7 +286,7 @@
 					"        error_message = str(e)\n",
 					"        logException(e)"
 				],
-				"execution_count": 181
+				"execution_count": 290
 			},
 			{
 				"cell_type": "code",
@@ -331,7 +331,7 @@
 					"        logException(e)\n",
 					"        records_df = None"
 				],
-				"execution_count": 182
+				"execution_count": 291
 			},
 			{
 				"cell_type": "code",
@@ -353,7 +353,7 @@
 					"elif not error_message:\n",
 					"    print(\"Skipping flattening: no records available.\")"
 				],
-				"execution_count": 183
+				"execution_count": 292
 			},
 			{
 				"cell_type": "code",
@@ -383,7 +383,7 @@
 					"        error_message = str(e)\n",
 					"        logException(e)"
 				],
-				"execution_count": 184
+				"execution_count": 293
 			},
 			{
 				"cell_type": "code",
@@ -421,7 +421,7 @@
 					"elif not error_message:\n",
 					"    print(\"Skipping conversion: no records available.\")"
 				],
-				"execution_count": 185
+				"execution_count": 294
 			},
 			{
 				"cell_type": "markdown",
@@ -469,7 +469,7 @@
 					"elif not error_message:\n",
 					"    print(\"Skipping metadata enrichment: no records available.\")"
 				],
-				"execution_count": 186
+				"execution_count": 295
 			},
 			{
 				"cell_type": "code",
@@ -505,7 +505,7 @@
 					"elif not error_message:\n",
 					"    print(\"Skipping schema alignment: no records available.\")"
 				],
-				"execution_count": 187
+				"execution_count": 296
 			},
 			{
 				"cell_type": "code",
@@ -536,7 +536,7 @@
 					"    print(\"Skipping ingestion metadata: no records available.\")\n",
 					""
 				],
-				"execution_count": 188
+				"execution_count": 297
 			},
 			{
 				"cell_type": "code",
@@ -565,7 +565,7 @@
 					"elif not error_message:\n",
 					"    print(\"Skipping schema alignment: no records available.\")"
 				],
-				"execution_count": 189
+				"execution_count": 298
 			},
 			{
 				"cell_type": "code",
@@ -604,7 +604,7 @@
 					"elif not error_message:\n",
 					"    print(\"No records available. Skipping validation.\")"
 				],
-				"execution_count": 190
+				"execution_count": 299
 			},
 			{
 				"cell_type": "markdown",
@@ -651,8 +651,10 @@
 					"                .saveAsTable(full_table_name)\n",
 					"            )\n",
 					"\n",
+					"            insert_count = standardised_df.count()\n",
+					"\n",
 					"            print(f\"Standardised table created: {full_table_name}\")\n",
-					"            print(f\"Initial records loaded: {standardised_df.count()}\")\n",
+					"            print(f\"Initial records loaded: {insert_count}\")\n",
 					"\n",
 					"    except Exception as e:\n",
 					"        error_message = str(e)\n",
@@ -662,7 +664,7 @@
 					"elif not error_message:\n",
 					"    print(\"No records available. Skipping table validation.\")"
 				],
-				"execution_count": 191
+				"execution_count": 300
 			},
 			{
 				"cell_type": "code",
@@ -673,7 +675,6 @@
 					"\n",
 					"        delta_table = DeltaTable.forName(spark, full_table_name)\n",
 					"\n",
-					"        # Compare business data, excluding ingestion metadata\n",
 					"        compare_columns = [\n",
 					"            field.name\n",
 					"            for field in standardised_schema.fields\n",
@@ -709,7 +710,26 @@
 					"            .execute()\n",
 					"        )\n",
 					"\n",
+					"        merge_metrics = delta_table.history(1).select(\n",
+					"            \"operationMetrics\"\n",
+					"        ).first()[\"operationMetrics\"]\n",
+					"\n",
+					"        insert_count += int(\n",
+					"            merge_metrics.get(\"numTargetRowsInserted\", 0)\n",
+					"        )\n",
+					"\n",
+					"        update_count += int(\n",
+					"            merge_metrics.get(\"numTargetRowsUpdated\", 0)\n",
+					"        )\n",
+					"\n",
+					"        delete_count += int(\n",
+					"            merge_metrics.get(\"numTargetRowsDeleted\", 0)\n",
+					"        )\n",
+					"\n",
 					"        print(f\"MERGE completed: {full_table_name}\")\n",
+					"        print(f\"Inserted records: {insert_count}\")\n",
+					"        print(f\"Updated records: {update_count}\")\n",
+					"        print(f\"Deleted records: {delete_count}\")\n",
 					"\n",
 					"    except Exception as e:\n",
 					"        error_message = str(e)\n",
@@ -719,7 +739,7 @@
 					"elif not error_message:\n",
 					"    print(\"No records available. Skipping MERGE.\")"
 				],
-				"execution_count": 192
+				"execution_count": 301
 			},
 			{
 				"cell_type": "code",
@@ -784,7 +804,7 @@
 					"elif not error_message:\n",
 					"    print(f\"No records available for {source_name}. Reconciliation skipped.\")"
 				],
-				"execution_count": 193
+				"execution_count": 302
 			},
 			{
 				"cell_type": "code",
@@ -811,7 +831,7 @@
 					"if error_message:\n",
 					"    print(f\"Error: {error_message}\")"
 				],
-				"execution_count": 194
+				"execution_count": 303
 			},
 			{
 				"cell_type": "markdown",
@@ -870,7 +890,7 @@
 					"    status_code\n",
 					")"
 				],
-				"execution_count": 195
+				"execution_count": 304
 			}
 		]
 	}
