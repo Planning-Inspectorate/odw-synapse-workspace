@@ -310,6 +310,16 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
         )
         return self._harmonise_table(harmonised_contact_data)
 
+    def _harmonise_plans_case_lpa(self, data: DataFrame) -> DataFrame:
+        harmonised_data: DataFrame = data.withColumns(
+            {
+                "pinsLpaCode": F.explode("lpaId"),
+                "case_lpa_id": F.monotonically_increasing_id().cast(IntegerType()),
+                "casework_fact_key": F.lit(1),  # Placeholder
+            }
+        ).select("pinsLpaCode", "case_lpa_id", "message_id", "casework_fact_key")
+        return self._harmonise_table(harmonised_data).drop("ODTSourceSystem")
+
     def _harmonise_plans_case_contact(
         self, case_data: DataFrame, contact_data: DataFrame
     ) -> DataFrame:
@@ -322,6 +332,7 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
         table_specific_harmonisations: Dict[str, Callable[[DataFrame], DataFrame]] = {
             "plans_case": self._harmonise_plans_case,
             "plans_contact": self._harmonise_plans_contact,
+            "plans_case_lpa": self._harmonise_plans_case_lpa,
         }
         if table_name not in table_specific_harmonisations:
             return data
