@@ -258,9 +258,29 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
         mapped_data = data.withColumns(col_mapping).select(list(col_mapping.keys()))
         return self._harmonise_table(mapped_data, HARMONISED_TABLE_COLUMNS["plans_case"])
 
+    def _harmonise_plans_contact(self, data: DataFrame) -> DataFrame:
+        contact_data = data.select(F.explode("lpaContact").alias("exploded")).select("exploded.*")
+        contact_data.show()
+        print(contact_data.schema)
+        col_mapping = {
+            "contact_id": F.monotonically_increasing_id().cast(IntegerType()),
+            "id": F.col("id").cast(StringType()),
+            "contactRole": F.lit("lpa_contact"),
+            "firstName": F.col("firstName").cast(StringType()),
+            "lastName": F.col("lastName").cast(StringType()),
+            "emailAddress": F.col("emailAddress").cast(StringType()),
+            "phone": F.col("phone").cast(StringType()),
+            "pinsLpaCode": F.col("pinsLpaCode").cast(StringType()),
+            "startDate": F.col("startDate").cast(TimestampType()),
+            "endDate": F.col("endDate").cast(TimestampType()),
+        }
+        harmonised_contact_data = contact_data.withColumns(col_mapping).select(list(col_mapping.keys()))
+        return harmonised_contact_data
+
     def _harmonise(self, data: DataFrame, table_name: str):
         table_specific_harmonisations: Dict[str, Callable[[DataFrame], DataFrame]] = {
-            "plans_case": self._harmonise_plans_case
+            "plans_case": self._harmonise_plans_case,
+            "plans_contact": self._harmonise_plans_contact
         }
         if table_name not in table_specific_harmonisations:
             return data
