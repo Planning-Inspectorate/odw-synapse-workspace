@@ -304,7 +304,7 @@ def generate_expected_harmonised_plans_case_schema():
             ),  # todo clarify nullability
             StructField("caseId", StringType(), True),
             StructField(
-                "casework_fact_key", IntegerType(), True
+                "casework_fact_key", StringType(), True
             ),  # todo clarify nullability
             StructField("caseReference", StringType(), True),
             StructField("planTitle", StringType(), True),
@@ -361,7 +361,7 @@ def generate_expected_harmonised_plans_case_row(**overrides):
     row = {
         "plans_case_id": 1,
         "caseId": "a32d9599-a9b5-4af7-9749-bbe9039f5e7c",
-        "casework_fact_key": None,
+        "casework_fact_key": "2859ff892ccf93009dd53f2ebc972ed085fbb18d6b80a88f27901fd4dac8bdd3",  # Calculated from a SHA256 of relevant cols
         "caseReference": "PLAN-30771",
         "planTitle": "x2",
         "planType": "local_plans",
@@ -465,7 +465,7 @@ def generate_expected_harmonised_plans_contact_row(**overrides):
 def generate_expected_harmonised_plans_case_lpa_row(**overrides):
     row = {
         "case_lpa_id": 1,
-        "casework_fact_key": 1,
+        "casework_fact_key": "2859ff892ccf93009dd53f2ebc972ed085fbb18d6b80a88f27901fd4dac8bdd3",  # Calculated from a SHA256 of relevant cols
         "pinsLpaCode": "lpa-3",
         "message_id": "a1dd242f174c480798c1c4c65905cb7a",
         "ODTSourceSystem": "local-plans",
@@ -484,7 +484,7 @@ def generate_expected_harmonised_plans_case_lpa_schema():
         [
             StructField("case_lpa_id", IntegerType(), True),  # todo clarify nullability
             StructField(
-                "casework_fact_key", IntegerType(), False
+                "casework_fact_key", StringType(), True
             ),  # todo clarify nullability
             StructField("pinsLpaCode", StringType(), True),
             StructField("SourceSystemID", StringType(), False),
@@ -503,6 +503,7 @@ def generate_expected_harmonised_plans_case_contact_schema():
             StructField(
                 "plans_case_id", IntegerType(), False
             ),  # todo clarify nullability
+            StructField("casework_fact_key", StringType(), True),
             StructField("contact_id", IntegerType(), False),  # todo clarify nullability
             StructField("ODTSourceSystem", StringType(), False),
             StructField("SourceSystemID", StringType(), False),
@@ -518,10 +519,56 @@ def generate_expected_harmonised_plans_case_contact_schema():
 def generate_expected_harmonised_plans_case_contact_row(**overrides):
     row = {
         "plans_case_id": 1,
+        "casework_fact_key": "2859ff892ccf93009dd53f2ebc972ed085fbb18d6b80a88f27901fd4dac8bdd3",  # Calculated from a SHA256 of relevant cols
         "contact_id": 2,
         "message_id": "a1dd242f174c480798c1c4c65905cb7a",
+        "createdDate": datetime(2026, 12, 4, 12, 48, 14, 665),
         "ODTSourceSystem": "local-plans",
         "SourceSystemID": "1",
+        "ingestionDate": datetime(2026, 12, 14, 15, 36, 4, 795462),
+        "validTo": None,
+        "RowID": None,
+        "isActive": "Y",
+    }
+    row.update(overrides)
+    return row
+
+
+def generate_expected_harmonised_casework_fact_schema():
+    return StructType(
+        [
+            StructField(
+                "casework_fact_id", IntegerType(), False
+            ),  # todo clarify nullability
+            StructField(
+                "casework_fact_key", StringType(), True
+            ),  # todo clarify nullability
+            StructField("sourceUid", StringType(), True),
+            StructField("reference", StringType(), True),
+            StructField("caseworkType", StringType(), False),
+            StructField("status", StringType(), True),
+            StructField("createdDate", TimestampType(), True),
+            StructField("ODTSourceSystem", StringType(), False),
+            StructField("ingestionDate", TimestampType(), False),
+            StructField("message_id", StringType(), True),
+            StructField("validTo", TimestampType(), True),
+            StructField("RowID", StringType(), True),
+            StructField("isActive", StringType(), False),
+        ]
+    )
+
+
+def generate_expected_harmonised_casework_fact_row(**overrides):
+    row = {
+        "casework_fact_id": 1,
+        "casework_fact_key": "2859ff892ccf93009dd53f2ebc972ed085fbb18d6b80a88f27901fd4dac8bdd3",  # Calculated from a SHA256 of sourceUid and caseworkType
+        "sourceUid": "a32d9599-a9b5-4af7-9749-bbe9039f5e7c",
+        "reference": "PLAN-30771",
+        "caseworkType": "local-plan",
+        "createdDate": datetime(2026, 12, 4, 12, 48, 14, 665000),
+        "status": None,
+        "ODTSourceSystem": "local-plans",
+        "message_id": "a1dd242f174c480798c1c4c65905cb7a",
         "ingestionDate": datetime(2026, 12, 14, 15, 36, 4, 795462),
         "validTo": None,
         "RowID": None,
@@ -683,6 +730,30 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
         assert_dataframes_equal(
             expected_harmonised_data,
             data_to_write.get("odw_harmonised_db.plans_case_contact")
+            .get("data")
+            .drop(*uncomparable_cols),
+        )
+
+    def test__local_plans_case_harmonisation_process__produces_casework_fact_table(
+        self,
+    ):
+        spark = PytestSparkSessionUtil().get_spark_session()
+        mock_standardised_data = spark.createDataFrame(
+            [generate_standardised_row()],
+            schema=generate_standardised_schema(),
+        )
+        uncomparable_cols = ("ingestionDate", "casework_fact_id")
+        expected_harmonised_data = spark.createDataFrame(
+            [generate_expected_harmonised_casework_fact_row()],
+            schema=generate_expected_harmonised_casework_fact_schema(),
+        ).drop(*uncomparable_cols)
+        inst = LocalPlansCaseHarmonisationProcess(spark)
+        data_to_write, _ = inst.process(
+            source_data={"sb_plans_case": mock_standardised_data}
+        )
+        assert_dataframes_equal(
+            expected_harmonised_data,
+            data_to_write.get("odw_harmonised_db.casework_fact")
             .get("data")
             .drop(*uncomparable_cols),
         )
