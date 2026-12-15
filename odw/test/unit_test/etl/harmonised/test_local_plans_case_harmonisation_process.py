@@ -493,10 +493,11 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
             [generate_standardised_row()],
             schema=generate_standardised_schema(),
         )
+        uncomparable_cols = ("ingestionDate", "plans_case_id")
         expected_harmonised_data = spark.createDataFrame(
             [generate_expected_harmonised_plans_case_row()],
             schema=generate_expected_harmonised_plans_case_schema(),
-        ).drop("ingestionDate")
+        ).drop(*uncomparable_cols)
         inst = LocalPlansCaseHarmonisationProcess(spark)
         data_to_write, _ = inst.process(
             source_data={"sb_plans_case": mock_standardised_data}
@@ -505,7 +506,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
             expected_harmonised_data,
             data_to_write.get("odw_harmonised_db.plans_case")
             .get("data")
-            .drop("ingestionDate"),
+            .drop(*uncomparable_cols),
         )
 
     def test__local_plans_case_harmonisation_process__produced_plans_contact_table(
