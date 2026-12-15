@@ -2,6 +2,7 @@ import hashlib
 import mock
 import pytest
 from pyspark.sql import functions as F
+from pyspark.sql import DataFrame
 from pyspark.sql.types import (
     StringType,
     StructField,
@@ -413,7 +414,7 @@ def generate_expected_harmonised_plans_case_row(**overrides):
     return row
 
 
-def generate_expected_harmonised_plans_case_contact_schema():
+def generate_expected_harmonised_plans_contact_schema():
     return StructType(
         [
             StructField("contact_id", IntegerType(), False),  # todo clarify nullability
@@ -426,11 +427,18 @@ def generate_expected_harmonised_plans_case_contact_schema():
             StructField("pinsLpaCode", StringType(), True),
             StructField("startDate", TimestampType(), True),
             StructField("endDate", TimestampType(), True),
+            StructField("ODTSourceSystem", StringType(), False),
+            StructField("SourceSystemID", StringType(), False),
+            StructField("ingestionDate", TimestampType(), False),
+            StructField("message_id", StringType(), True),
+            StructField("validTo", TimestampType(), True),
+            StructField("RowID", StringType(), True),
+            StructField("isActive", StringType(), False),
         ]
     )
 
 
-def generate_expected_harmonised_plans_case_contact_row(**overrides):
+def generate_expected_harmonised_plans_contact_row(**overrides):
     row = {
         "contact_id": 1,
         "id": "0c894759-85aa-4529-bb98-ae4d8eb0e6b7",
@@ -442,6 +450,47 @@ def generate_expected_harmonised_plans_case_contact_row(**overrides):
         "pinsLpaCode": "lpa-3",
         "startDate": None,
         "endDate": None,
+        "message_id": "a1dd242f174c480798c1c4c65905cb7a",
+        "ODTSourceSystem": "local-plans",
+        "SourceSystemID": "1",
+        "ingestionDate": datetime(2026, 12, 14, 15, 36, 4, 795462),
+        "validTo": None,
+        "RowID": None,
+        "isActive": "Y",
+    }
+    row.update(overrides)
+    return row
+
+
+def generate_expected_harmonised_plans_case_contact_schema():
+    return StructType(
+        [
+            StructField(
+                "plans_case_id", IntegerType(), False
+            ),  # todo clarify nullability
+            StructField("contact_id", IntegerType(), False),  # todo clarify nullability
+            StructField("ODTSourceSystem", StringType(), False),
+            StructField("SourceSystemID", StringType(), False),
+            StructField("ingestionDate", TimestampType(), False),
+            StructField("message_id", StringType(), True),
+            StructField("validTo", TimestampType(), True),
+            StructField("RowID", StringType(), True),
+            StructField("isActive", StringType(), False),
+        ]
+    )
+
+
+def generate_expected_harmonised_plans_case_contact_row(**overrides):
+    row = {
+        "plans_case_id": 1,
+        "contact_id": 2,
+        "message_id": "a1dd242f174c480798c1c4c65905cb7a",
+        "ODTSourceSystem": "local-plans",
+        "SourceSystemID": "1",
+        "ingestionDate": datetime(2026, 12, 14, 15, 36, 4, 795462),
+        "validTo": None,
+        "RowID": None,
+        "isActive": "Y",
     }
     row.update(overrides)
     return row
@@ -509,7 +558,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
             .drop(*uncomparable_cols),
         )
 
-    def test__local_plans_case_harmonisation_process__produced_plans_contact_table(
+    def test__local_plans_case_harmonisation_process__produces_plans_contact_table(
         self,
     ):
         spark = PytestSparkSessionUtil().get_spark_session()
@@ -519,8 +568,8 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
         )
         uncomparable_cols = ("ingestionDate", "contact_id")
         expected_harmonised_data = spark.createDataFrame(
-            [generate_expected_harmonised_plans_case_contact_row()],
-            schema=generate_expected_harmonised_plans_case_contact_schema(),
+            [generate_expected_harmonised_plans_contact_row()],
+            schema=generate_expected_harmonised_plans_contact_schema(),
         ).drop(*uncomparable_cols)
         inst = LocalPlansCaseHarmonisationProcess(spark)
         data_to_write, _ = inst.process(
@@ -529,6 +578,52 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
         assert_dataframes_equal(
             expected_harmonised_data,
             data_to_write.get("odw_harmonised_db.plans_contact")
+            .get("data")
+            .drop(*uncomparable_cols),
+        )
+
+    def test__local_plans_case_harmonisation_process__produces_plans_case_contact_table(
+        self,
+    ):
+        spark = PytestSparkSessionUtil().get_spark_session()
+        mock_standardised_data = spark.createDataFrame(
+            [generate_standardised_row()],
+            schema=generate_standardised_schema(),
+        )
+        uncomparable_cols = ("ingestionDate", "plans_case_id", "contact_id")
+        inst = LocalPlansCaseHarmonisationProcess(spark)
+        data_to_write, _ = inst.process(
+            source_data={"sb_plans_case": mock_standardised_data}
+        )
+        # Extract the plans_case_id and contact_id from the base harmonised tables
+        plans_case_df: DataFrame | None = data_to_write.get(
+            "odw_harmonised_db.plans_case", {}
+        ).get("data", None)
+        plans_contact_df: DataFrame | None = data_to_write.get(
+            "odw_harmonised_db.plans_contact", {}
+        ).get("data", None)
+        if not plans_case_df:
+            pytest.fail("Expected 'odw_harmonised_db.plans_case' data but was missing")
+        if not plans_contact_df:
+            pytest.fail(
+                "Expected 'odw_harmonised_db.plans_contact' data but was missing"
+            )
+        plans_case_data = plans_case_df.collect()[0]
+        plans_contact_data = plans_contact_df.collect()[0]
+        expected_plans_case_id = plans_case_data["plans_case_id"]
+        expected_plans_contact_id = plans_contact_data["contact_id"]
+        expected_harmonised_data = spark.createDataFrame(
+            [
+                generate_expected_harmonised_plans_case_contact_row(
+                    plans_case_id=expected_plans_case_id,
+                    contact_id=expected_plans_contact_id,
+                )
+            ],
+            schema=generate_expected_harmonised_plans_case_contact_schema(),
+        ).drop(*uncomparable_cols)
+        assert_dataframes_equal(
+            expected_harmonised_data,
+            data_to_write.get("odw_harmonised_db.plans_case_contact")
             .get("data")
             .drop(*uncomparable_cols),
         )

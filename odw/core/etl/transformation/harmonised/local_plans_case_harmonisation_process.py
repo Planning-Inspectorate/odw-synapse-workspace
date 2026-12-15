@@ -195,9 +195,7 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
         harmonised_data = {}
         return {"sb_plans_case": standardised_data} | harmonised_data
 
-    def _harmonise_table(
-        self, data: DataFrame, column_names: Iterable[str]
-    ) -> DataFrame:
+    def _harmonise_table(self, data: DataFrame) -> DataFrame:
         # Todo confirm values for these cols
         admin_cols = {
             "ODTSourceSystem": F.lit("local-plans"),
@@ -213,9 +211,7 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
 
     def _harmonise_plans_case(self, data: DataFrame) -> DataFrame:
         col_mapping = {
-            "plans_case_id": F.monotonically_increasing_id().cast(
-                IntegerType()
-            ),  # Placeholder
+            "plans_case_id": F.col("plans_case_id").cast(IntegerType()),  # Placeholder
             "caseId": F.col("id").cast(StringType()),
             "casework_fact_key": F.lit(None).cast(IntegerType()),  # Placeholder
             "caseReference": F.col("caseReference").cast(StringType()),
@@ -287,15 +283,16 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
             "message_id": F.col("message_id").cast(StringType()),
         }
         mapped_data = data.withColumns(col_mapping).select(list(col_mapping.keys()))
-        return self._harmonise_table(
-            mapped_data, HARMONISED_TABLE_COLUMNS["plans_case"]
-        )
+        return self._harmonise_table(mapped_data)
 
     def _harmonise_plans_contact(self, data: DataFrame) -> DataFrame:
-        contact_data = data.select(F.explode("lpaContact").alias("exploded")).select(
-            "exploded.*"
-        )
+        contact_data = data.select(
+            F.col("plans_case_id"),
+            F.explode("lpaContact").alias("exploded"),
+            F.col("message_id"),
+        ).select("plans_case_id", "exploded.*", "message_id")
         col_mapping = {
+            "plans_case_id": F.col("plans_case_id"),
             "contact_id": F.monotonically_increasing_id().cast(IntegerType()),
             "id": F.col("id").cast(StringType()),
             "contactRole": F.lit("lpa_contact"),
@@ -306,11 +303,20 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
             "pinsLpaCode": F.col("pinsLpaCode").cast(StringType()),
             "startDate": F.col("startDate").cast(TimestampType()),
             "endDate": F.col("endDate").cast(TimestampType()),
+            "message_id": F.col("message_id"),
         }
         harmonised_contact_data = contact_data.withColumns(col_mapping).select(
             list(col_mapping.keys())
         )
-        return harmonised_contact_data
+        return self._harmonise_table(harmonised_contact_data)
+
+    def _harmonise_plans_case_contact(
+        self, case_data: DataFrame, contact_data: DataFrame
+    ) -> DataFrame:
+        joined = case_data.join(contact_data, "plans_case_id").select(
+            "plans_case_id", "contact_id", contact_data["message_id"]
+        )
+        return self._harmonise_table(joined)
 
     def _harmonise(self, data: DataFrame, table_name: str):
         table_specific_harmonisations: Dict[str, Callable[[DataFrame], DataFrame]] = {
@@ -324,15 +330,27 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
     def process(self, source_data: dict[str, Any], **kwargs):
         start_exec_time = datetime.now()
         # Load parameters
-        standardised_data = source_data.get("sb_plans_case", None)
+        standardised_data: DataFrame = source_data.get("sb_plans_case", None)
         if not standardised_data:
             raise RuntimeError(
                 "Standardised local plans case data was not loaded by load_data"
             )
+        # Generate base tables
+        standardised_data_with_plan_case_id = standardised_data.withColumn(
+            "plans_case_id", F.monotonically_increasing_id().cast(IntegerType())
+        )
         harmonised_tables: Dict[str, DataFrame] = {
-            table_name: self._harmonise(standardised_data, table_name)
+            table_name: self._harmonise(standardised_data_with_plan_case_id, table_name)
             for table_name, _ in HARMONISED_TABLE_COLUMNS.items()
         }
+        # Create relation tables
+        harmonised_tables["plans_case_contact"] = self._harmonise_plans_case_contact(
+            harmonised_tables["plans_case"], harmonised_tables["plans_contact"]
+        )
+        # Drop any additional columns that were needed for processing but should not be included in the saved table
+        harmonised_tables["plans_contact"] = harmonised_tables["plans_contact"].drop(
+            "plans_case_id"
+        )
         # Need to map id to caseId
         data_to_write = {
             f"{self.HARMONISED_DB}.{table_name}": {
