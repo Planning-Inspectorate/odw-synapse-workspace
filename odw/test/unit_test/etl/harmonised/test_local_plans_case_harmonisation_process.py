@@ -796,9 +796,90 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
             [generate_standardised_row()],
             schema=generate_standardised_schema(),
         )
-        with mock.patch.object(
-            SynapseTableDataIO, "read", return_value=mock_standardised_data
-        ):
+
+        def mock_load_dataframe(inst, **kwargs):
+            database_name = kwargs.get("database_name")
+            table_name = kwargs.get("table_name")
+            if database_name == "odw_standardised_db" and table_name == "sb_plans_case":
+                return mock_standardised_data
+            return None
+
+        with mock.patch.object(SynapseTableDataIO, "read", mock_load_dataframe):
+            inst = LocalPlansCaseHarmonisationProcess(spark)
+            actual_result = inst.load_data()
+            assert_dataframes_equal(
+                expected_result, actual_result.get("sb_plans_case", None)
+            )
+
+    def test__local_plans_case_harmonisation_process__filters_standardised_data_that_has_already_been_harmonised(
+        self,
+    ):
+        spark = PytestSparkSessionUtil().get_spark_session()
+        mock_standardised_data = spark.createDataFrame(
+            [
+                generate_standardised_row(),
+                generate_standardised_row(
+                    message_id="plans_case_contact_id"
+                ),  # Should be filtered out
+                generate_standardised_row(
+                    message_id="plans_gateway3_submission_history_id"
+                ),  # Should be filtered out
+                generate_standardised_row(
+                    message_id="plans_contact_id"
+                ),  # Should be filtered out
+                generate_standardised_row(
+                    message_id="plans_case_lpa_id"
+                ),  # Should be filtered out
+                generate_standardised_row(
+                    message_id="plans_case_id"
+                ),  # Should be filtered out
+                generate_standardised_row(
+                    message_id="plans_case_case_officer_id"
+                ),  # Should be filtered out
+                generate_standardised_row(
+                    message_id="plans_case_inspector_id"
+                ),  # Should be filtered out
+                generate_standardised_row(
+                    message_id="casework_fact_id"
+                ),  # Should be filtered out
+            ],
+            schema=generate_standardised_schema(),
+        )
+        expected_result = spark.createDataFrame(
+            [generate_standardised_row()],
+            schema=generate_standardised_schema(),
+        )
+
+        def mock_load_dataframe(inst, **kwargs):
+            database_name = kwargs.get("database_name")
+            table_name = kwargs.get("table_name")
+            if database_name == "odw_standardised_db" and table_name == "sb_plans_case":
+                return mock_standardised_data
+            message_id_map = {
+                "plans_case_contact": "plans_case_contact_id",
+                "plans_gateway3_submission_history": "plans_gateway3_submission_history_id",
+                "plans_contact": "plans_contact_id",
+                "plans_case_lpa": "plans_case_lpa_id",
+                "plans_case": "plans_case_id",
+                "plans_case_case_officer": "plans_case_case_officer_id",
+                "plans_case_inspector": "plans_case_inspector_id",
+                "plans_plan_pause": "plans_plan_pause_id",
+                "casework_fact": "casework_fact_id",
+            }
+            message_id = message_id_map.get(table_name, None)
+            if message_id:
+                return spark.createDataFrame(
+                    [{"id": 1, "message_id": message_id}],
+                    schema=StructType(
+                        [
+                            StructField("id", IntegerType(), True),
+                            StructField("message_id", StringType(), True),
+                        ]
+                    ),
+                )
+            return None
+
+        with mock.patch.object(SynapseTableDataIO, "read", mock_load_dataframe):
             inst = LocalPlansCaseHarmonisationProcess(spark)
             actual_result = inst.load_data()
             assert_dataframes_equal(

@@ -19,7 +19,7 @@ from pyspark.sql.types import (
     TimestampType,
 )
 from datetime import datetime
-from typing import Any, Dict, Iterable, Type
+from typing import Any, Dict, Iterable, Type, Set, List
 from collections.abc import Callable
 from functools import reduce
 
@@ -57,7 +57,29 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
                 f"Failed to load the harmonised table '{self.HARMONISED_DB}.{table_name}', assuming the table does not exist"
             )
 
+    def _filter_new_standardised_data(
+        self, standardised_data: DataFrame, all_harmonised_data: Iterable[DataFrame]
+    ) -> DataFrame:
+        harmonised_data_with_entries = [data for data in all_harmonised_data if data]
+        if not harmonised_data_with_entries:
+            return standardised_data
+        existing_harmonised_message_ids = reduce(
+            DataFrame.unionByName,
+            [data.select("message_id") for data in harmonised_data_with_entries],
+        ).distinct()
+        return standardised_data.join(
+            existing_harmonised_message_ids,
+            standardised_data["message_id"]
+            == existing_harmonised_message_ids["message_id"],
+            how="left_anti",
+        )
+
     def load_data(self, **kwargs) -> Dict[str, DataFrame]:
+        # Load the harmonised layer
+        harmonised_data = {
+            f"harmonised_{table_name}": self._try_load_harmonised_table(table_name)
+            for table_name in self.HARMONISED_TABLES
+        }
         # Load the standardised data
         try:
             standardised_data = SynapseTableDataIO().read(
@@ -72,13 +94,10 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
             raise RuntimeError(
                 f"Could not find the standardised table '{self.STANDARDISED_DB}.{self.STANDARDISED_TABLE}'"
             )
-        # Load the harmonised layer
-        harmonised_data = {
-            f"harmonised_{table_name}": self._try_load_harmonised_table(table_name)
-            for table_name in self.HARMONISED_TABLES
-        }
-        harmonised_data = {}
-        return {"sb_plans_case": standardised_data} | harmonised_data
+        new_standardised_data = self._filter_new_standardised_data(
+            standardised_data, harmonised_data.values()
+        )
+        return {"sb_plans_case": new_standardised_data} | harmonised_data
 
     def _harmonise_table(self, data: DataFrame) -> DataFrame:
         # Todo confirm values for these cols
@@ -421,7 +440,8 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
             harmonised_tables[table_name] = self._enrich_with_casework_fact(
                 harmonised_tables[table_name], harmonised_tables["casework_fact"]
             )
-
+        # Layer new data onto old data
+        # .filter(F.col("isActive"))
         # Need to map id to caseId
         data_to_write = {
             f"{self.HARMONISED_DB}.{table_name}": {
