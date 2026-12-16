@@ -24,124 +24,6 @@ from collections.abc import Callable
 from functools import reduce
 
 
-HARMONISED_TABLE_COLUMNS = {
-    "plans_case": (
-        # "plans_case_id",  # Must be generated
-        "id",  # AKA caseId
-        # "casework_fact_key",  # Where does this come from?
-        "caseReference",
-        "planTitle",
-        "planType",
-        "planBand",
-        "intentionToCommenceDate",
-        "expectedSubmissionForExaminationDate",
-        "expectedPublicationDate",
-        "createdDate",
-        # "updatedDate",  # Where does this come from?
-        "deletedDate",
-        "gateway1ExpectedDate",
-        "gateway1ActualDate",
-        "slaSentDate",
-        "slaReceivedDate",
-        "dsaCurrentAndValid",
-        "gateway2ExpectedDate",
-        "gateway2ActualDate",
-        "gateway2ReportIssuedDate",
-        "reportPublishedByLpaDate",
-        "workshopDocumentUploadedDate",
-        "gateway3ExpectedDate",
-        "gateway3ActualDate",
-        "completionDate",
-        "actualSubmissionForExaminationDate",
-        "examinationWebsite",
-        "letterSentToMHCLGDate",
-        "letterIssueDate",
-        "qaDate",
-        "reportSentToPanelDate",
-        "panelResponseToInspectorDate",
-        "factCheckDateReceivedFromInspector",
-        "factCheckDueDate",
-        "factCheckActualDate",
-        "factCheckReceivedBackFromLPADate",
-        "finalReportIssueDate",
-        "withdrawnDate",
-        "examinationOutcome",
-        "examinationOutcomeDate",
-        "adoptionDate",
-        "approvedForCilDate",
-        "message_id",
-    ),
-    "plans_case_contact": (
-        # "case_contact_id",  # Must be generated
-        # "casework_fact_key",  # What is this?
-        "contact_id",
-        "message_id",
-    ),
-    "plans_contact": (
-        # "contact_id",  # Must be generated
-        "id",
-        "contactRole",
-        "firstName",
-        "lastName",
-        "emailAddress",
-        "phone",
-        "pinsLpaCode",
-        "startDate",
-        "endDate",
-        "message_id",
-    ),
-    "plans_case_lpa": (
-        "case_lpa_id",
-        # "casework_fact_key",  # What is this?
-        "pinsLpaCode",
-        "message_id",
-    ),
-    "plans_case_inspector": (
-        "case_inspector_id",
-        # "casework_fact_key",  # What is this?
-        "inspector_id",
-        "inspector_role",
-        "appointmentDate",
-        "endDate",
-        "message_id",
-    ),
-    "plans_case_case_officer": (
-        "case_case_officer_id",
-        "caseOfficerId",
-        # "casework_fact_key",  # What is this?
-        "message_id",
-    ),
-    "plans_plan_pause": (
-        "plan_pause_id",
-        # "casework_fact_key",  # What is this?
-        "pause_id",
-        "planPauseStartDate",
-        "planPauseEndDate",
-        "message_id",
-    ),
-    "plans_gateway3_submission_history": (
-        "gateway3_submission_history_id",
-        # "casework_fact_key",  # What is this?
-        "gateway3_submission_id",
-        "decision",
-        "completionDate",
-        "submittedDate",
-        "message_id",
-    ),
-    "casework_fact": (
-        "casework_fact_id",
-        # "casework_fact_key",  # What is this?
-        "updatedDate",
-        "sourceUid",
-        "reference",
-        "caseworkType",
-        "createdDate",
-        "status",
-        "message_id",
-    ),
-}
-
-
 class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
     STANDARDISED_DB = "odw_standardised_db"
     STANDARDISED_TABLE = "sb_plans_case"
@@ -154,6 +36,8 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
         "plans_case",
         "plans_case_case_officer",
         "plans_case_inspector",
+        "plans_plan_pause",
+        "casework_fact",
     )
 
     @classmethod
@@ -189,17 +73,17 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
                 f"Could not find the standardised table '{self.STANDARDISED_DB}.{self.STANDARDISED_TABLE}'"
             )
         # Load the harmonised layer
-        # harmonised_data = {
-        #    f"harmonised_{table_name}": self._try_load_harmonised_table(table_name)
-        #    for table_name in self.HARMONISED_TABLES
-        # }
+        harmonised_data = {
+            f"harmonised_{table_name}": self._try_load_harmonised_table(table_name)
+            for table_name in self.HARMONISED_TABLES
+        }
         harmonised_data = {}
         return {"sb_plans_case": standardised_data} | harmonised_data
 
     def _harmonise_table(self, data: DataFrame) -> DataFrame:
         # Todo confirm values for these cols
         admin_cols = {
-            "ODTSourceSystem": F.lit("local-plans"),
+            "ODTSourceSystem": F.lit("plans"),
             "SourceSystemID": F.lit("1"),
             "ingestionDate": F.current_timestamp(),
             "message_id": F.col("message_id"),
@@ -366,6 +250,7 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
         harmonised_data = reduce(
             DataFrame.unionByName, harmonised_inspector_data
         ).withColumn("case_inspector_id", F.monotonically_increasing_id())
+        harmonised_data = harmonised_data.dropDuplicates(list(cols_to_keep.keys()))
         return self._harmonise_table(harmonised_data).drop("ODTSourceSystem")
 
     def _harmonise_plans_case_case_officer(self, data: DataFrame) -> DataFrame:
@@ -472,6 +357,12 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
         ).drop("casework_fact_id")
 
     def _harmonise(self, data: DataFrame, table_name: str):
+        def _return_blank(data: DataFrame):
+            """
+            Return a blank value for cases where the harmonisation is done outside of the _harmonise method
+            """
+            return None
+
         table_specific_harmonisations: Dict[str, Callable[[DataFrame], DataFrame]] = {
             "plans_case": self._harmonise_plans_case,
             "plans_contact": self._harmonise_plans_contact,
@@ -481,9 +372,12 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
             "plans_plan_pause": self._harmonise_plans_plan_pause,
             "plans_gateway3_submission_history": self._harmonise_plans_gateway3_submission_history,
             "plans_case_inspector": self._harmonise_plans_case_inspector,
+            "plans_case_contact": _return_blank,  # This table is produced after the plans_case and plans_contact tables are created
         }
         if table_name not in table_specific_harmonisations:
-            return data
+            raise KeyError(
+                f"Attempted to harmonise an unknown table '{table_name}' from Local Plans"
+            )
         return table_specific_harmonisations.get(table_name)(data)
 
     def process(self, source_data: dict[str, Any], **kwargs):
@@ -503,7 +397,7 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
         )
         harmonised_tables: Dict[str, DataFrame] = {
             table_name: self._harmonise(standardised_data_with_plan_case_id, table_name)
-            for table_name, _ in HARMONISED_TABLE_COLUMNS.items()
+            for table_name in self.HARMONISED_TABLES
         }
         # Create relation tables
         harmonised_tables["plans_case_contact"] = self._harmonise_plans_case_contact(
@@ -527,6 +421,7 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
             harmonised_tables[table_name] = self._enrich_with_casework_fact(
                 harmonised_tables[table_name], harmonised_tables["casework_fact"]
             )
+
         # Need to map id to caseId
         data_to_write = {
             f"{self.HARMONISED_DB}.{table_name}": {
