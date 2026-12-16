@@ -236,21 +236,50 @@ def generate_standardised_row(**overrides):
         "dsaCurrentAndValid": None,
         "gateway2ExpectedDate": None,
         "gateway2ActualDate": None,
-        "gateway2AssessorId": None,
+        "gateway2AssessorId": [
+            {
+                "entraId": "id1",
+                "appointmentDate": datetime(2026, 1, 1).isoformat(),
+                "endDate": datetime(2026, 1, 3).isoformat(),
+            },
+            {
+                "entraId": "id2",
+                "appointmentDate": datetime(2026, 1, 2).isoformat(),
+                "endDate": datetime(2026, 2, 1).isoformat(),
+            },
+        ],
         "gateway2ReportIssuedDate": None,
         "reportPublishedByLpaDate": None,
         "workshopDocumentUploadedDate": None,
         "gateway3ExpectedDate": None,
         "gateway3ActualDate": None,
-        "gateway3AssessorId": None,
+        "gateway3AssessorId": [
+            {
+                "entraId": "id3",
+                "appointmentDate": datetime(2026, 1, 3).isoformat(),
+                "endDate": datetime(2026, 1, 4).isoformat(),
+            }
+        ],
         "completionDate": None,
         "actualSubmissionForExaminationDate": None,
-        "examiningInspectorId": None,
+        "examiningInspectorId": [
+            {
+                "entraId": "id4",
+                "appointmentDate": datetime(2026, 1, 5).isoformat(),
+                "endDate": datetime(2026, 2, 4).isoformat(),
+            }
+        ],
         "examinationWebsite": None,
         "letterSentToMHCLGDate": None,
         "letterIssueDate": None,
         "qaDate": None,
-        "qaInspectorId": None,
+        "qaInspectorId": [
+            {
+                "entraId": "id5",
+                "appointmentDate": datetime(2026, 1, 6).isoformat(),
+                "endDate": datetime(2026, 6, 2).isoformat(),
+            }
+        ],
         "reportSentToPanelDate": None,
         "panelresponseToInspectorDate": None,
         "factCheckDateReceivedFromInspector": None,
@@ -706,6 +735,48 @@ def generate_expected_harmonised_plans_case_case_officer_row(**overrides):
     return row
 
 
+def generate_expected_harmonised_plans_case_inspector_schema():
+    return StructType(
+        [
+            StructField(
+                "case_inspector_id", IntegerType(), False
+            ),  # todo clarify nullability
+            StructField(
+                "casework_fact_key", StringType(), True
+            ),  # todo clarify nullability
+            StructField("inspector_id", StringType(), True),
+            StructField("inspector_role", StringType(), False),
+            StructField("appointmentDate", TimestampType(), True),
+            StructField("endDate", TimestampType(), True),
+            StructField("SourceSystemID", StringType(), False),
+            StructField("ingestionDate", TimestampType(), False),
+            StructField("message_id", StringType(), True),
+            StructField("validTo", TimestampType(), True),
+            StructField("RowID", StringType(), True),
+            StructField("isActive", StringType(), False),
+        ]
+    )
+
+
+def generate_expected_harmonised_plans_case_inspector_row(**overrides):
+    row = {
+        "case_inspector_id": 1,
+        "casework_fact_key": "2859ff892ccf93009dd53f2ebc972ed085fbb18d6b80a88f27901fd4dac8bdd3",  # Calculated from a SHA256 of sourceUid and caseworkType
+        "inspector_id": None,
+        "inspector_role": "",
+        "appointmentDate": None,
+        "endDate": None,
+        "SourceSystemID": "1",
+        "message_id": "a1dd242f174c480798c1c4c65905cb7a",
+        "ingestionDate": datetime(2026, 12, 14, 15, 36, 4, 795462),
+        "validTo": None,
+        "RowID": None,
+        "isActive": "Y",
+    }
+    row.update(overrides)
+    return row
+
+
 class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
     def test__local_plans_case_harmonisation__get_name__returns_expected_name(
         self,
@@ -968,6 +1039,61 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
         assert_dataframes_equal(
             expected_harmonised_data,
             data_to_write.get("odw_harmonised_db.plans_case_case_officer")
+            .get("data")
+            .drop(*uncomparable_cols),
+        )
+
+    def test__local_plans_case_harmonisation_process__produces_plans_case_inspector_table(
+        self,
+    ):
+        spark = PytestSparkSessionUtil().get_spark_session()
+        mock_standardised_data = spark.createDataFrame(
+            [generate_standardised_row()],
+            schema=generate_standardised_schema(),
+        )
+        uncomparable_cols = ("ingestionDate", "case_inspector_id")
+        expected_harmonised_data = spark.createDataFrame(
+            [
+                generate_expected_harmonised_plans_case_inspector_row(
+                    inspector_id="id1",
+                    appointmentDate=datetime(2026, 1, 1),
+                    endDate=datetime(2026, 1, 3),
+                    inspector_role="Gateway 2 assessor",
+                ),
+                generate_expected_harmonised_plans_case_inspector_row(
+                    inspector_id="id2",
+                    appointmentDate=datetime(2026, 1, 2),
+                    endDate=datetime(2026, 2, 1),
+                    inspector_role="Gateway 2 assessor",
+                ),
+                generate_expected_harmonised_plans_case_inspector_row(
+                    inspector_id="id3",
+                    appointmentDate=datetime(2026, 1, 3),
+                    endDate=datetime(2026, 1, 4),
+                    inspector_role="Gateway 3 assessor",
+                ),
+                generate_expected_harmonised_plans_case_inspector_row(
+                    inspector_id="id4",
+                    appointmentDate=datetime(2026, 1, 5),
+                    endDate=datetime(2026, 2, 4),
+                    inspector_role="Examining inspector",
+                ),
+                generate_expected_harmonised_plans_case_inspector_row(
+                    inspector_id="id5",
+                    appointmentDate=datetime(2026, 1, 6),
+                    endDate=datetime(2026, 6, 2),
+                    inspector_role="QA inspector",
+                ),
+            ],
+            schema=generate_expected_harmonised_plans_case_inspector_schema(),
+        ).drop(*uncomparable_cols)
+        inst = LocalPlansCaseHarmonisationProcess(spark)
+        data_to_write, _ = inst.process(
+            source_data={"sb_plans_case": mock_standardised_data}
+        )
+        assert_dataframes_equal(
+            expected_harmonised_data,
+            data_to_write.get("odw_harmonised_db.plans_case_inspector")
             .get("data")
             .drop(*uncomparable_cols),
         )

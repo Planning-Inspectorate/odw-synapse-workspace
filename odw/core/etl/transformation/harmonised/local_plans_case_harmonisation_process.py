@@ -21,6 +21,7 @@ from pyspark.sql.types import (
 from datetime import datetime
 from typing import Any, Dict, Iterable, Type
 from collections.abc import Callable
+from functools import reduce
 
 
 HARMONISED_TABLE_COLUMNS = {
@@ -320,6 +321,53 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
         ).select("pinsLpaCode", "case_lpa_id", "message_id", "casework_fact_id")
         return self._harmonise_table(harmonised_data).drop("ODTSourceSystem")
 
+    def _harmonise_plans_case_inspector(self, data: DataFrame) -> DataFrame:
+        gateway2_assessors = data.withColumns(
+            {
+                "exploded": F.explode("gateway2AssessorId"),
+                "inspector_role": F.lit("Gateway 2 assessor"),
+            }
+        )
+        gateway3_assessors = data.withColumns(
+            {
+                "exploded": F.explode("gateway3AssessorId"),
+                "inspector_role": F.lit("Gateway 3 assessor"),
+            }
+        )
+        examining_inspectors = data.withColumns(
+            {
+                "exploded": F.explode("examiningInspectorId"),
+                "inspector_role": F.lit("Examining inspector"),
+            }
+        )
+        qa_inspectors = data.withColumns(
+            {
+                "exploded": F.explode("qaInspectorId"),
+                "inspector_role": F.lit("QA inspector"),
+            }
+        )
+        cols_to_keep = {
+            "inspector_id": F.col("exploded.entraId"),
+            "appointmentDate": F.col("exploded.appointmentDate").cast(TimestampType()),
+            "endDate": F.col("exploded.endDate").cast(TimestampType()),
+            "inspector_role": F.col("inspector_role"),
+        }
+        harmonised_inspector_data = [
+            data.withColumns(cols_to_keep).select(
+                *cols_to_keep, "message_id", "casework_fact_id"
+            )
+            for data in (
+                gateway2_assessors,
+                gateway3_assessors,
+                examining_inspectors,
+                qa_inspectors,
+            )
+        ]
+        harmonised_data = reduce(
+            DataFrame.unionByName, harmonised_inspector_data
+        ).withColumn("case_inspector_id", F.monotonically_increasing_id())
+        return self._harmonise_table(harmonised_data).drop("ODTSourceSystem")
+
     def _harmonise_plans_case_case_officer(self, data: DataFrame) -> DataFrame:
         exploded_case_officers = data.withColumn(
             "caseOfficerId", F.explode("caseOfficerId")
@@ -432,6 +480,7 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
             "casework_fact": self._harmonise_casework_fact,
             "plans_plan_pause": self._harmonise_plans_plan_pause,
             "plans_gateway3_submission_history": self._harmonise_plans_gateway3_submission_history,
+            "plans_case_inspector": self._harmonise_plans_case_inspector,
         }
         if table_name not in table_specific_harmonisations:
             return data
@@ -472,6 +521,7 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
             "plans_case_case_officer",
             "plans_plan_pause",
             "plans_gateway3_submission_history",
+            "plans_case_inspector",
         )
         for table_name in tables_with_casework_fact_ref:
             harmonised_tables[table_name] = self._enrich_with_casework_fact(
