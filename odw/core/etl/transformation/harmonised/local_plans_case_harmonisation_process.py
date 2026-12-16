@@ -320,6 +320,28 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
         ).select("pinsLpaCode", "case_lpa_id", "message_id", "casework_fact_id")
         return self._harmonise_table(harmonised_data).drop("ODTSourceSystem")
 
+    def _harmonise_plans_plan_pause(self, data: DataFrame) -> DataFrame:
+        col_map = {
+            "casework_fact_id": F.col("casework_fact_id"),
+            "plan_pause_id": F.monotonically_increasing_id().cast(IntegerType()),
+            "pause_id": F.col("id"),
+            "planPauseStartDate": F.col("planPauseStartDate").cast(TimestampType()),
+            "planPauseEndDate": F.col("planPauseEndDate").cast(TimestampType()),
+            "message_id": F.col("message_id"),
+        }
+        harmonised_data: DataFrame = (
+            data.select(
+                F.col("plans_case_id"),
+                F.explode("planPauses").alias("exploded"),
+                F.col("message_id"),
+                F.col("casework_fact_id"),
+            )
+            .select("plans_case_id", "exploded.*", "message_id", "casework_fact_id")
+            .withColumns(col_map)
+            .select(*col_map.keys())
+        )
+        return self._harmonise_table(harmonised_data).drop("ODTSourceSystem")
+
     def _harmonise_plans_case_contact(
         self, case_data: DataFrame, contact_data: DataFrame
     ) -> DataFrame:
@@ -372,6 +394,7 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
             "plans_contact": self._harmonise_plans_contact,
             "plans_case_lpa": self._harmonise_plans_case_lpa,
             "casework_fact": self._harmonise_casework_fact,
+            "plans_plan_pause": self._harmonise_plans_plan_pause,
         }
         if table_name not in table_specific_harmonisations:
             return data
@@ -405,15 +428,16 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
             "plans_case_id"
         )
         # Link each table to casework_fact
-        harmonised_tables["plans_case"] = self._enrich_with_casework_fact(
-            harmonised_tables["plans_case"], harmonised_tables["casework_fact"]
+        tables_with_casework_fact_ref = (
+            "plans_case",
+            "plans_case_contact",
+            "plans_case_lpa",
+            "plans_plan_pause",
         )
-        harmonised_tables["plans_case_contact"] = self._enrich_with_casework_fact(
-            harmonised_tables["plans_case_contact"], harmonised_tables["casework_fact"]
-        )
-        harmonised_tables["plans_case_lpa"] = self._enrich_with_casework_fact(
-            harmonised_tables["plans_case_lpa"], harmonised_tables["casework_fact"]
-        )
+        for table_name in tables_with_casework_fact_ref:
+            harmonised_tables[table_name] = self._enrich_with_casework_fact(
+                harmonised_tables[table_name], harmonised_tables["casework_fact"]
+            )
         # Need to map id to caseId
         data_to_write = {
             f"{self.HARMONISED_DB}.{table_name}": {

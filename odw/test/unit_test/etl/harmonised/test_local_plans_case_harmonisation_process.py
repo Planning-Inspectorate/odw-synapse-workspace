@@ -258,7 +258,17 @@ def generate_standardised_row(**overrides):
         "factCheckActualDate": None,
         "factCheckReceivedBackFromLPADate": None,
         "finalReportIssueDate": None,
-        "planPauses": None,
+        "planPauses": [
+            {
+                "id": 42,
+                "planPauseStartDate": datetime(
+                    2026, 12, 4, 12, 48, 14, 665000
+                ).isoformat(),
+                "planPauseEndDate": datetime(
+                    2026, 12, 4, 12, 48, 14, 665000
+                ).isoformat(),
+            }
+        ],
         "withdrawnDate": None,
         "examinationOutcome": None,
         "examinationOutcomeDate": None,
@@ -578,6 +588,46 @@ def generate_expected_harmonised_casework_fact_row(**overrides):
     return row
 
 
+def generate_expected_harmonised_plans_plan_pause_schema():
+    return StructType(
+        [
+            StructField(
+                "plan_pause_id", IntegerType(), False
+            ),  # todo clarify nullability
+            StructField(
+                "casework_fact_key", StringType(), True
+            ),  # todo clarify nullability
+            StructField("pause_id", StringType(), True),
+            StructField("planPauseStartDate", TimestampType(), True),
+            StructField("planPauseEndDate", TimestampType(), True),
+            StructField("SourceSystemID", StringType(), False),
+            StructField("ingestionDate", TimestampType(), False),
+            StructField("message_id", StringType(), True),
+            StructField("validTo", TimestampType(), True),
+            StructField("RowID", StringType(), True),
+            StructField("isActive", StringType(), False),
+        ]
+    )
+
+
+def generate_expected_harmonised_plans_plan_pause_row(**overrides):
+    row = {
+        "plan_pause_id": 1,
+        "casework_fact_key": "2859ff892ccf93009dd53f2ebc972ed085fbb18d6b80a88f27901fd4dac8bdd3",  # Calculated from a SHA256 of sourceUid and caseworkType
+        "pause_id": "42",
+        "planPauseStartDate": datetime(2026, 12, 4, 12, 48, 14, 665000),
+        "planPauseEndDate": datetime(2026, 12, 4, 12, 48, 14, 665000),
+        "SourceSystemID": "1",
+        "message_id": "a1dd242f174c480798c1c4c65905cb7a",
+        "ingestionDate": datetime(2026, 12, 14, 15, 36, 4, 795462),
+        "validTo": None,
+        "RowID": None,
+        "isActive": "Y",
+    }
+    row.update(overrides)
+    return row
+
+
 class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
     def test__local_plans_case_harmonisation__get_name__returns_expected_name(
         self,
@@ -754,6 +804,30 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
         assert_dataframes_equal(
             expected_harmonised_data,
             data_to_write.get("odw_harmonised_db.casework_fact")
+            .get("data")
+            .drop(*uncomparable_cols),
+        )
+
+    def test__local_plans_case_harmonisation_process__produces_plans_plan_pauses_table(
+        self,
+    ):
+        spark = PytestSparkSessionUtil().get_spark_session()
+        mock_standardised_data = spark.createDataFrame(
+            [generate_standardised_row()],
+            schema=generate_standardised_schema(),
+        )
+        uncomparable_cols = ("ingestionDate", "plan_pause_id")
+        expected_harmonised_data = spark.createDataFrame(
+            [generate_expected_harmonised_plans_plan_pause_row()],
+            schema=generate_expected_harmonised_plans_plan_pause_schema(),
+        ).drop(*uncomparable_cols)
+        inst = LocalPlansCaseHarmonisationProcess(spark)
+        data_to_write, _ = inst.process(
+            source_data={"sb_plans_case": mock_standardised_data}
+        )
+        assert_dataframes_equal(
+            expected_harmonised_data,
+            data_to_write.get("odw_harmonised_db.plans_plan_pause")
             .get("data")
             .drop(*uncomparable_cols),
         )
