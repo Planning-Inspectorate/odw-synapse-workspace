@@ -342,6 +342,29 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
         )
         return self._harmonise_table(harmonised_data).drop("ODTSourceSystem")
 
+    def _harmonise_plans_gateway3_submission_history(
+        self, data: DataFrame
+    ) -> DataFrame:
+        harmonised_data: DataFrame = data.withColumn(
+            "exploded", F.explode("gateway3Submissions")
+        )
+        exploded_col_map = {
+            "gateway3_submission_history_id": F.monotonically_increasing_id().cast(
+                IntegerType()
+            ),
+            "gateway3_submission_id": F.col("exploded.id"),
+            "decision": F.col("exploded.decision"),
+            "completionDate": F.col("exploded.completionDate").cast(TimestampType()),
+            "submittedDate": F.col("exploded.submittedDate").cast(TimestampType()),
+        }
+        harmonised_data = harmonised_data.withColumns(exploded_col_map)
+        harmonised_data = harmonised_data.select(
+            *exploded_col_map.keys(),
+            F.col("message_id"),
+            F.col("casework_fact_id"),
+        )
+        return self._harmonise_table(harmonised_data).drop("ODTSourceSystem")
+
     def _harmonise_plans_case_contact(
         self, case_data: DataFrame, contact_data: DataFrame
     ) -> DataFrame:
@@ -395,6 +418,7 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
             "plans_case_lpa": self._harmonise_plans_case_lpa,
             "casework_fact": self._harmonise_casework_fact,
             "plans_plan_pause": self._harmonise_plans_plan_pause,
+            "plans_gateway3_submission_history": self._harmonise_plans_gateway3_submission_history,
         }
         if table_name not in table_specific_harmonisations:
             return data
@@ -433,6 +457,7 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
             "plans_case_contact",
             "plans_case_lpa",
             "plans_plan_pause",
+            "plans_gateway3_submission_history",
         )
         for table_name in tables_with_casework_fact_ref:
             harmonised_tables[table_name] = self._enrich_with_casework_fact(

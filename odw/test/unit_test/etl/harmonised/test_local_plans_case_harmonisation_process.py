@@ -285,14 +285,14 @@ def generate_standardised_row(**overrides):
             {
                 "id": "39213e25-15ec-4e71-9647-4e4e77a9817f",
                 "decision": "Resubmission required",
-                "completionDate": "2026-12-04T12:48:27.897Z",
-                "submittedDate": None,
+                "completionDate": datetime(2026, 12, 3, 12, 48, 14, 665000).isoformat(),
+                "submittedDate": datetime(2026, 12, 4, 12, 48, 14, 665000).isoformat(),
             },
             {
                 "id": "60645100-a4bf-43d8-b961-76fdcbfa80b7",
                 "decision": "Resubmission required",
-                "completionDate": "2026-12-04T12:50:06.114Z",
-                "submittedDate": None,
+                "completionDate": datetime(2026, 12, 5, 12, 48, 14, 665000).isoformat(),
+                "submittedDate": datetime(2026, 12, 6, 12, 48, 14, 665000).isoformat(),
             },
             {
                 "id": "0a96d963-aed2-487d-b222-9e87075fd0e5",
@@ -628,6 +628,48 @@ def generate_expected_harmonised_plans_plan_pause_row(**overrides):
     return row
 
 
+def generate_expected_harmonised_plans_gateway3_submission_history_schema():
+    return StructType(
+        [
+            StructField(
+                "gateway3_submission_history_id", IntegerType(), False
+            ),  # todo clarify nullability
+            StructField(
+                "casework_fact_key", StringType(), True
+            ),  # todo clarify nullability
+            StructField("gateway3_submission_id", StringType(), True),
+            StructField("decision", StringType(), True),
+            StructField("completionDate", TimestampType(), True),
+            StructField("submittedDate", TimestampType(), True),
+            StructField("SourceSystemID", StringType(), False),
+            StructField("ingestionDate", TimestampType(), False),
+            StructField("message_id", StringType(), True),
+            StructField("validTo", TimestampType(), True),
+            StructField("RowID", StringType(), True),
+            StructField("isActive", StringType(), False),
+        ]
+    )
+
+
+def generate_expected_harmonised_plans_gateway3_submission_history_row(**overrides):
+    row = {
+        "gateway3_submission_history_id": 1,
+        "casework_fact_key": "2859ff892ccf93009dd53f2ebc972ed085fbb18d6b80a88f27901fd4dac8bdd3",  # Calculated from a SHA256 of sourceUid and caseworkType
+        "gateway3_submission_id": "39213e25-15ec-4e71-9647-4e4e77a9817f",
+        "decision": "Resubmission required",
+        "completionDate": datetime(2026, 12, 3, 12, 48, 14, 665000),
+        "submittedDate": datetime(2026, 12, 4, 12, 48, 14, 665000),
+        "SourceSystemID": "1",
+        "message_id": "a1dd242f174c480798c1c4c65905cb7a",
+        "ingestionDate": datetime(2026, 12, 14, 15, 36, 4, 795462),
+        "validTo": None,
+        "RowID": None,
+        "isActive": "Y",
+    }
+    row.update(overrides)
+    return row
+
+
 class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
     def test__local_plans_case_harmonisation__get_name__returns_expected_name(
         self,
@@ -828,6 +870,42 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
         assert_dataframes_equal(
             expected_harmonised_data,
             data_to_write.get("odw_harmonised_db.plans_plan_pause")
+            .get("data")
+            .drop(*uncomparable_cols),
+        )
+
+    def test__local_plans_case_harmonisation_process__produces_plans_gateway3_submission_history_table(
+        self,
+    ):
+        spark = PytestSparkSessionUtil().get_spark_session()
+        mock_standardised_data = spark.createDataFrame(
+            [generate_standardised_row()],
+            schema=generate_standardised_schema(),
+        )
+        uncomparable_cols = ("ingestionDate", "gateway3_submission_history_id")
+        expected_harmonised_data = spark.createDataFrame(
+            [
+                generate_expected_harmonised_plans_gateway3_submission_history_row(),
+                generate_expected_harmonised_plans_gateway3_submission_history_row(
+                    gateway3_submission_id="60645100-a4bf-43d8-b961-76fdcbfa80b7",
+                    completionDate=datetime(2026, 12, 5, 12, 48, 14, 665000),
+                    submittedDate=datetime(2026, 12, 6, 12, 48, 14, 665000),
+                ),
+                generate_expected_harmonised_plans_gateway3_submission_history_row(
+                    gateway3_submission_id="0a96d963-aed2-487d-b222-9e87075fd0e5",
+                    completionDate=None,
+                    submittedDate=None,
+                ),
+            ],
+            schema=generate_expected_harmonised_plans_gateway3_submission_history_schema(),
+        ).drop(*uncomparable_cols)
+        inst = LocalPlansCaseHarmonisationProcess(spark)
+        data_to_write, _ = inst.process(
+            source_data={"sb_plans_case": mock_standardised_data}
+        )
+        assert_dataframes_equal(
+            expected_harmonised_data,
+            data_to_write.get("odw_harmonised_db.plans_gateway3_submission_history")
             .get("data")
             .drop(*uncomparable_cols),
         )
