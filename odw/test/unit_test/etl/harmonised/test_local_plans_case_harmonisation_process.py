@@ -670,6 +670,42 @@ def generate_expected_harmonised_plans_gateway3_submission_history_row(**overrid
     return row
 
 
+def generate_expected_harmonised_plans_case_case_officer_schema():
+    return StructType(
+        [
+            StructField(
+                "case_case_officer_id", IntegerType(), False
+            ),  # todo clarify nullability
+            StructField(
+                "casework_fact_key", StringType(), True
+            ),  # todo clarify nullability
+            StructField("caseOfficerId", StringType(), True),
+            StructField("SourceSystemID", StringType(), False),
+            StructField("ingestionDate", TimestampType(), False),
+            StructField("message_id", StringType(), True),
+            StructField("validTo", TimestampType(), True),
+            StructField("RowID", StringType(), True),
+            StructField("isActive", StringType(), False),
+        ]
+    )
+
+
+def generate_expected_harmonised_plans_case_case_officer_row(**overrides):
+    row = {
+        "case_case_officer_id": 1,
+        "casework_fact_key": "2859ff892ccf93009dd53f2ebc972ed085fbb18d6b80a88f27901fd4dac8bdd3",  # Calculated from a SHA256 of sourceUid and caseworkType
+        "caseOfficerId": "14e17eb7-c786-4b00-bae6-8b19cf15c8b9",
+        "SourceSystemID": "1",
+        "message_id": "a1dd242f174c480798c1c4c65905cb7a",
+        "ingestionDate": datetime(2026, 12, 14, 15, 36, 4, 795462),
+        "validTo": None,
+        "RowID": None,
+        "isActive": "Y",
+    }
+    row.update(overrides)
+    return row
+
+
 class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
     def test__local_plans_case_harmonisation__get_name__returns_expected_name(
         self,
@@ -906,6 +942,32 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
         assert_dataframes_equal(
             expected_harmonised_data,
             data_to_write.get("odw_harmonised_db.plans_gateway3_submission_history")
+            .get("data")
+            .drop(*uncomparable_cols),
+        )
+
+    def test__local_plans_case_harmonisation_process__produces_plans_case_case_officer_table(
+        self,
+    ):
+        spark = PytestSparkSessionUtil().get_spark_session()
+        mock_standardised_data = spark.createDataFrame(
+            [generate_standardised_row()],
+            schema=generate_standardised_schema(),
+        )
+        uncomparable_cols = ("ingestionDate", "case_case_officer_id")
+        expected_harmonised_data = spark.createDataFrame(
+            [
+                generate_expected_harmonised_plans_case_case_officer_row(),
+            ],
+            schema=generate_expected_harmonised_plans_case_case_officer_schema(),
+        ).drop(*uncomparable_cols)
+        inst = LocalPlansCaseHarmonisationProcess(spark)
+        data_to_write, _ = inst.process(
+            source_data={"sb_plans_case": mock_standardised_data}
+        )
+        assert_dataframes_equal(
+            expected_harmonised_data,
+            data_to_write.get("odw_harmonised_db.plans_case_case_officer")
             .get("data")
             .drop(*uncomparable_cols),
         )

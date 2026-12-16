@@ -320,6 +320,18 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
         ).select("pinsLpaCode", "case_lpa_id", "message_id", "casework_fact_id")
         return self._harmonise_table(harmonised_data).drop("ODTSourceSystem")
 
+    def _harmonise_plans_case_case_officer(self, data: DataFrame) -> DataFrame:
+        exploded_case_officers = data.withColumn(
+            "caseOfficerId", F.explode("caseOfficerId")
+        )
+        case_officers: DataFrame = exploded_case_officers.select(
+            "caseOfficerId", "casework_fact_id", "message_id"
+        )
+        case_officers = case_officers.withColumn(
+            "case_case_officer_id", F.monotonically_increasing_id()
+        )
+        return self._harmonise_table(case_officers).drop("ODTSourceSystem")
+
     def _harmonise_plans_plan_pause(self, data: DataFrame) -> DataFrame:
         col_map = {
             "casework_fact_id": F.col("casework_fact_id"),
@@ -416,6 +428,7 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
             "plans_case": self._harmonise_plans_case,
             "plans_contact": self._harmonise_plans_contact,
             "plans_case_lpa": self._harmonise_plans_case_lpa,
+            "plans_case_case_officer": self._harmonise_plans_case_case_officer,
             "casework_fact": self._harmonise_casework_fact,
             "plans_plan_pause": self._harmonise_plans_plan_pause,
             "plans_gateway3_submission_history": self._harmonise_plans_gateway3_submission_history,
@@ -456,6 +469,7 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
             "plans_case",
             "plans_case_contact",
             "plans_case_lpa",
+            "plans_case_case_officer",
             "plans_plan_pause",
             "plans_gateway3_submission_history",
         )
