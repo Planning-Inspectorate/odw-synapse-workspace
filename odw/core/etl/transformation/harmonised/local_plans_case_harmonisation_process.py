@@ -115,7 +115,7 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
 
     def _harmonise_plans_case(self, data: DataFrame) -> DataFrame:
         col_mapping = {
-            "plans_case_id": F.col("plans_case_id").cast(IntegerType()),  # Placeholder
+            "plans_case_id": F.col("plans_case_id"),  # Placeholder
             "caseId": F.col("id").cast(StringType()),
             "casework_fact_id": F.col("casework_fact_id"),
             # "casework_fact_key": F.lit(None).cast(IntegerType()),  # Placeholder
@@ -198,7 +198,7 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
         ).select("plans_case_id", "exploded.*", "message_id")
         col_mapping = {
             "plans_case_id": F.col("plans_case_id"),
-            "contact_id": F.monotonically_increasing_id().cast(IntegerType()),
+            "contact_id": F.monotonically_increasing_id(),
             "id": F.col("id").cast(StringType()),
             "contactRole": F.lit("lpa_contact"),
             "firstName": F.col("firstName").cast(StringType()),
@@ -219,7 +219,7 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
         harmonised_data: DataFrame = data.withColumns(
             {
                 "pinsLpaCode": F.explode("lpaId"),
-                "case_lpa_id": F.monotonically_increasing_id().cast(IntegerType()),
+                "case_lpa_id": F.monotonically_increasing_id(),
             }
         ).select("pinsLpaCode", "case_lpa_id", "message_id", "casework_fact_id")
         return self._harmonise_table(harmonised_data).drop("ODTSourceSystem")
@@ -287,7 +287,7 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
     def _harmonise_plans_plan_pause(self, data: DataFrame) -> DataFrame:
         col_map = {
             "casework_fact_id": F.col("casework_fact_id"),
-            "plan_pause_id": F.monotonically_increasing_id().cast(IntegerType()),
+            "plan_pause_id": F.monotonically_increasing_id(),
             "pause_id": F.col("id"),
             "planPauseStartDate": F.col("planPauseStartDate").cast(TimestampType()),
             "planPauseEndDate": F.col("planPauseEndDate").cast(TimestampType()),
@@ -313,9 +313,7 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
             "exploded", F.explode("gateway3Submissions")
         )
         exploded_col_map = {
-            "gateway3_submission_history_id": F.monotonically_increasing_id().cast(
-                IntegerType()
-            ),
+            "gateway3_submission_history_id": F.monotonically_increasing_id(),
             "gateway3_submission_id": F.col("exploded.id"),
             "decision": F.col("exploded.decision"),
             "completionDate": F.col("exploded.completionDate").cast(TimestampType()),
@@ -399,6 +397,56 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
             )
         return table_specific_harmonisations.get(table_name)(data)
 
+    def _add_new_records_to_harmonised_table(
+        self, existing_data: DataFrame | None, new_data: DataFrame, odw_id_col: str
+    ):
+        if not existing_data:
+            return new_data.withColumn(odw_id_col, F.monotonically_increasing_id())
+        freshness_col = "isOldData"
+        admin_cols = (
+            # ODW metadata cols
+            "ODTSourceSystem",
+            "SourceSystemID",
+            "ingestionDate",
+            "message_id",
+            "validTo",
+            "RowID",
+            "isActive",
+            freshness_col,
+            odw_id_col,
+        )
+        # Add a metadata col to mark new and old records
+        active_existing_data = existing_data.withColumn(freshness_col, F.lit(True))
+        new_data_enriched = new_data.withColumn(freshness_col, F.lit(False))
+        # Need to sync the schemas - TODO
+        # Combine the data
+        combined_data = active_existing_data.union(new_data_enriched)
+        # Set the odw primary key column for the new records
+        combined_data = combined_data.withColumn(
+            odw_id_col,
+            F.when(F.col(freshness_col), F.col(odw_id_col)).otherwise(
+                F.monotonically_increasing_id()
+            ),
+        )
+        # Select only the active records - these records may need to be updated and marked as inactive
+        combined_data = combined_data.filter(F.col("isActive"))
+        # Deduplicate by relevant fields
+        non_admin_cols = set(combined_data.schema.names).difference(admin_cols)
+        combined_data = combined_data.dropDuplicates(non_admin_cols)
+        # The remaining new data replaces the old data - update the metadata cols to reflect this
+        combined_data = combined_data.withColumns(
+            {
+                "isActive": F.when(F.col(freshness_col), F.lit(False)).otherwise(
+                    F.col("isValid")
+                ),
+                "validTo": F.when(
+                    F.col(freshness_col), F.current_timestamp()
+                ).otherwise(F.col("validTo")),
+            }
+        )
+        combined_data = combined_data.drop(freshness_col)
+        return combined_data
+
     def process(self, source_data: dict[str, Any], **kwargs):
         start_exec_time = datetime.now()
         # Load parameters
@@ -410,8 +458,8 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
         # Generate base tables
         standardised_data_with_plan_case_id = standardised_data.withColumns(
             {
-                "plans_case_id": F.monotonically_increasing_id().cast(IntegerType()),
-                "casework_fact_id": F.monotonically_increasing_id().cast(IntegerType()),
+                "plans_case_id": F.monotonically_increasing_id(),
+                "casework_fact_id": F.monotonically_increasing_id(),
             }
         )
         harmonised_tables: Dict[str, DataFrame] = {
@@ -426,6 +474,9 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
         harmonised_tables["plans_contact"] = harmonised_tables["plans_contact"].drop(
             "plans_case_id"
         )
+        harmonised_tables["plans_case_contact"] = harmonised_tables[
+            "plans_case_contact"
+        ].drop("plans_case_id")
         # Link each table to casework_fact
         tables_with_casework_fact_ref = (
             "plans_case",
@@ -441,7 +492,32 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
                 harmonised_tables[table_name], harmonised_tables["casework_fact"]
             )
         # Layer new data onto old data
-        # .filter(F.col("isActive"))
+        table_odw_id_cols = {
+            "plans_case": "plans_case_id",
+            "plans_contact": "contact_id",
+            "plans_case_contact": "case_contact_id",
+            "plans_case_lpa": "case_lpa_id",
+            "plans_case_case_officer": "case_case_officer_id",
+            "plans_plan_pause": "plan_pause_id",
+            "plans_gateway3_submission_history": "gateway3_submission_history_id",
+            "plans_case_inspector": "case_inspector_id",
+            "casework_fact": "casework_fact_id",
+        }
+        for table_name in self.HARMONISED_TABLES:
+            odw_id_col = table_odw_id_cols.get(table_name)
+            if f"harmonised_{table_name}" not in source_data:
+                raise RuntimeError(
+                    f"The data read by load_data does not have a 'harmonised_{table_name}' entry. Available data is {list(source_data.keys())}"
+                )
+            existing_harmonised_data = source_data.get(f"harmonised_{table_name}", None)
+            new_harmonised_data = harmonised_tables.get(table_name, None)
+            if not new_harmonised_data:
+                raise RuntimeError(
+                    f"Attempted to run _add_new_records_to_harmonised_table but the new harmonised records were missing for '{table_name}'"
+                )
+            harmonised_tables[table_name] = self._add_new_records_to_harmonised_table(
+                existing_harmonised_data, new_harmonised_data, odw_id_col
+            )
         # Need to map id to caseId
         data_to_write = {
             f"{self.HARMONISED_DB}.{table_name}": {

@@ -338,9 +338,7 @@ def generate_standardised_row(**overrides):
 def generate_expected_harmonised_plans_case_schema():
     return StructType(
         [
-            StructField(
-                "plans_case_id", IntegerType(), False
-            ),  # todo clarify nullability
+            StructField("plans_case_id", LongType(), False),  # todo clarify nullability
             StructField("caseId", StringType(), True),
             StructField(
                 "casework_fact_key", StringType(), True
@@ -456,7 +454,7 @@ def generate_expected_harmonised_plans_case_row(**overrides):
 def generate_expected_harmonised_plans_contact_schema():
     return StructType(
         [
-            StructField("contact_id", IntegerType(), False),  # todo clarify nullability
+            StructField("contact_id", LongType(), False),  # todo clarify nullability
             StructField("id", StringType(), True),
             StructField("contactRole", StringType(), False),
             StructField("firstName", StringType(), True),
@@ -521,7 +519,7 @@ def generate_expected_harmonised_plans_case_lpa_row(**overrides):
 def generate_expected_harmonised_plans_case_lpa_schema():
     return StructType(
         [
-            StructField("case_lpa_id", IntegerType(), True),  # todo clarify nullability
+            StructField("case_lpa_id", LongType(), True),  # todo clarify nullability
             StructField(
                 "casework_fact_key", StringType(), True
             ),  # todo clarify nullability
@@ -540,10 +538,10 @@ def generate_expected_harmonised_plans_case_contact_schema():
     return StructType(
         [
             StructField(
-                "plans_case_id", IntegerType(), False
+                "case_contact_id", LongType(), False
             ),  # todo clarify nullability
             StructField("casework_fact_key", StringType(), True),
-            StructField("contact_id", IntegerType(), False),  # todo clarify nullability
+            StructField("contact_id", LongType(), False),  # todo clarify nullability
             StructField("ODTSourceSystem", StringType(), False),
             StructField("SourceSystemID", StringType(), False),
             StructField("ingestionDate", TimestampType(), False),
@@ -557,6 +555,7 @@ def generate_expected_harmonised_plans_case_contact_schema():
 
 def generate_expected_harmonised_plans_case_contact_row(**overrides):
     row = {
+        "case_contact_id": 1,
         "plans_case_id": 1,
         "casework_fact_key": "2859ff892ccf93009dd53f2ebc972ed085fbb18d6b80a88f27901fd4dac8bdd3",  # Calculated from a SHA256 of relevant cols
         "contact_id": 2,
@@ -577,7 +576,7 @@ def generate_expected_harmonised_casework_fact_schema():
     return StructType(
         [
             StructField(
-                "casework_fact_id", IntegerType(), False
+                "casework_fact_id", LongType(), False
             ),  # todo clarify nullability
             StructField(
                 "casework_fact_key", StringType(), True
@@ -620,9 +619,7 @@ def generate_expected_harmonised_casework_fact_row(**overrides):
 def generate_expected_harmonised_plans_plan_pause_schema():
     return StructType(
         [
-            StructField(
-                "plan_pause_id", IntegerType(), False
-            ),  # todo clarify nullability
+            StructField("plan_pause_id", LongType(), False),  # todo clarify nullability
             StructField(
                 "casework_fact_key", StringType(), True
             ),  # todo clarify nullability
@@ -661,7 +658,7 @@ def generate_expected_harmonised_plans_gateway3_submission_history_schema():
     return StructType(
         [
             StructField(
-                "gateway3_submission_history_id", IntegerType(), False
+                "gateway3_submission_history_id", LongType(), False
             ),  # todo clarify nullability
             StructField(
                 "casework_fact_key", StringType(), True
@@ -703,7 +700,7 @@ def generate_expected_harmonised_plans_case_case_officer_schema():
     return StructType(
         [
             StructField(
-                "case_case_officer_id", IntegerType(), False
+                "case_case_officer_id", LongType(), False
             ),  # todo clarify nullability
             StructField(
                 "casework_fact_key", StringType(), True
@@ -739,7 +736,7 @@ def generate_expected_harmonised_plans_case_inspector_schema():
     return StructType(
         [
             StructField(
-                "case_inspector_id", IntegerType(), False
+                "case_inspector_id", LongType(), False
             ),  # todo clarify nullability
             StructField(
                 "casework_fact_key", StringType(), True
@@ -911,7 +908,18 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
         ).drop(*uncomparable_cols)
         inst = LocalPlansCaseHarmonisationProcess(spark)
         data_to_write, _ = inst.process(
-            source_data={"sb_plans_case": mock_standardised_data}
+            source_data={
+                "sb_plans_case": mock_standardised_data,
+                "harmonised_plans_case": None,
+                "harmonised_plans_contact": None,
+                "harmonised_plans_case_contact": None,
+                "harmonised_plans_case_lpa": None,
+                "harmonised_plans_case_inspector": None,
+                "harmonised_plans_case_case_officer": None,
+                "harmonised_plans_plan_pause": None,
+                "harmonised_plans_gateway3_submission_history": None,
+                "harmonised_casework_fact": None,
+            }
         )
         assert_dataframes_equal(
             expected_harmonised_data,
@@ -935,7 +943,18 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
         ).drop(*uncomparable_cols)
         inst = LocalPlansCaseHarmonisationProcess(spark)
         data_to_write, _ = inst.process(
-            source_data={"sb_plans_case": mock_standardised_data}
+            source_data={
+                "sb_plans_case": mock_standardised_data,
+                "harmonised_plans_case": None,
+                "harmonised_plans_contact": None,
+                "harmonised_plans_case_contact": None,
+                "harmonised_plans_case_lpa": None,
+                "harmonised_plans_case_inspector": None,
+                "harmonised_plans_case_case_officer": None,
+                "harmonised_plans_plan_pause": None,
+                "harmonised_plans_gateway3_submission_history": None,
+                "harmonised_casework_fact": None,
+            }
         )
         assert_dataframes_equal(
             expected_harmonised_data,
@@ -959,7 +978,18 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
         ).drop(*uncomparable_cols)
         inst = LocalPlansCaseHarmonisationProcess(spark)
         data_to_write, _ = inst.process(
-            source_data={"sb_plans_case": mock_standardised_data}
+            source_data={
+                "sb_plans_case": mock_standardised_data,
+                "harmonised_plans_case": None,
+                "harmonised_plans_contact": None,
+                "harmonised_plans_case_contact": None,
+                "harmonised_plans_case_lpa": None,
+                "harmonised_plans_case_inspector": None,
+                "harmonised_plans_case_case_officer": None,
+                "harmonised_plans_plan_pause": None,
+                "harmonised_plans_gateway3_submission_history": None,
+                "harmonised_casework_fact": None,
+            }
         )
         assert_dataframes_equal(
             expected_harmonised_data,
@@ -976,10 +1006,26 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
             [generate_standardised_row()],
             schema=generate_standardised_schema(),
         )
-        uncomparable_cols = ("ingestionDate", "plans_case_id", "contact_id")
+        uncomparable_cols = (
+            "ingestionDate",
+            "case_contact_id",
+            "plans_case_id",
+            "contact_id",
+        )
         inst = LocalPlansCaseHarmonisationProcess(spark)
         data_to_write, _ = inst.process(
-            source_data={"sb_plans_case": mock_standardised_data}
+            source_data={
+                "sb_plans_case": mock_standardised_data,
+                "harmonised_plans_case": None,
+                "harmonised_plans_contact": None,
+                "harmonised_plans_case_contact": None,
+                "harmonised_plans_case_lpa": None,
+                "harmonised_plans_case_inspector": None,
+                "harmonised_plans_case_case_officer": None,
+                "harmonised_plans_plan_pause": None,
+                "harmonised_plans_gateway3_submission_history": None,
+                "harmonised_casework_fact": None,
+            }
         )
         # Extract the plans_case_id and contact_id from the base harmonised tables
         plans_case_df: DataFrame | None = data_to_write.get(
@@ -1029,7 +1075,18 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
         ).drop(*uncomparable_cols)
         inst = LocalPlansCaseHarmonisationProcess(spark)
         data_to_write, _ = inst.process(
-            source_data={"sb_plans_case": mock_standardised_data}
+            source_data={
+                "sb_plans_case": mock_standardised_data,
+                "harmonised_plans_case": None,
+                "harmonised_plans_contact": None,
+                "harmonised_plans_case_contact": None,
+                "harmonised_plans_case_lpa": None,
+                "harmonised_plans_case_inspector": None,
+                "harmonised_plans_case_case_officer": None,
+                "harmonised_plans_plan_pause": None,
+                "harmonised_plans_gateway3_submission_history": None,
+                "harmonised_casework_fact": None,
+            }
         )
         assert_dataframes_equal(
             expected_harmonised_data,
@@ -1053,7 +1110,18 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
         ).drop(*uncomparable_cols)
         inst = LocalPlansCaseHarmonisationProcess(spark)
         data_to_write, _ = inst.process(
-            source_data={"sb_plans_case": mock_standardised_data}
+            source_data={
+                "sb_plans_case": mock_standardised_data,
+                "harmonised_plans_case": None,
+                "harmonised_plans_contact": None,
+                "harmonised_plans_case_contact": None,
+                "harmonised_plans_case_lpa": None,
+                "harmonised_plans_case_inspector": None,
+                "harmonised_plans_case_case_officer": None,
+                "harmonised_plans_plan_pause": None,
+                "harmonised_plans_gateway3_submission_history": None,
+                "harmonised_casework_fact": None,
+            }
         )
         assert_dataframes_equal(
             expected_harmonised_data,
@@ -1089,7 +1157,18 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
         ).drop(*uncomparable_cols)
         inst = LocalPlansCaseHarmonisationProcess(spark)
         data_to_write, _ = inst.process(
-            source_data={"sb_plans_case": mock_standardised_data}
+            source_data={
+                "sb_plans_case": mock_standardised_data,
+                "harmonised_plans_case": None,
+                "harmonised_plans_contact": None,
+                "harmonised_plans_case_contact": None,
+                "harmonised_plans_case_lpa": None,
+                "harmonised_plans_case_inspector": None,
+                "harmonised_plans_case_case_officer": None,
+                "harmonised_plans_plan_pause": None,
+                "harmonised_plans_gateway3_submission_history": None,
+                "harmonised_casework_fact": None,
+            }
         )
         assert_dataframes_equal(
             expected_harmonised_data,
@@ -1115,7 +1194,18 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
         ).drop(*uncomparable_cols)
         inst = LocalPlansCaseHarmonisationProcess(spark)
         data_to_write, _ = inst.process(
-            source_data={"sb_plans_case": mock_standardised_data}
+            source_data={
+                "sb_plans_case": mock_standardised_data,
+                "harmonised_plans_case": None,
+                "harmonised_plans_contact": None,
+                "harmonised_plans_case_contact": None,
+                "harmonised_plans_case_lpa": None,
+                "harmonised_plans_case_inspector": None,
+                "harmonised_plans_case_case_officer": None,
+                "harmonised_plans_plan_pause": None,
+                "harmonised_plans_gateway3_submission_history": None,
+                "harmonised_casework_fact": None,
+            }
         )
         assert_dataframes_equal(
             expected_harmonised_data,
@@ -1170,7 +1260,18 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
         ).drop(*uncomparable_cols)
         inst = LocalPlansCaseHarmonisationProcess(spark)
         data_to_write, _ = inst.process(
-            source_data={"sb_plans_case": mock_standardised_data}
+            source_data={
+                "sb_plans_case": mock_standardised_data,
+                "harmonised_plans_case": None,
+                "harmonised_plans_contact": None,
+                "harmonised_plans_case_contact": None,
+                "harmonised_plans_case_lpa": None,
+                "harmonised_plans_case_inspector": None,
+                "harmonised_plans_case_case_officer": None,
+                "harmonised_plans_plan_pause": None,
+                "harmonised_plans_gateway3_submission_history": None,
+                "harmonised_casework_fact": None,
+            }
         )
         assert_dataframes_equal(
             expected_harmonised_data,
