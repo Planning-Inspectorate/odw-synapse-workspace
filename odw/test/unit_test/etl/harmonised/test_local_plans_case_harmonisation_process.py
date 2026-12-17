@@ -774,6 +774,9 @@ def generate_expected_harmonised_plans_case_inspector_row(**overrides):
     return row
 
 
+MOCK_TIMESTAMP = datetime(2025, 1, 1)
+
+
 class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
     def test__local_plans_case_harmonisation__get_name__returns_expected_name(
         self,
@@ -1278,4 +1281,105 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
             data_to_write.get("odw_harmonised_db.plans_case_inspector")
             .get("data")
             .drop(*uncomparable_cols),
+        )
+
+    def test__local_plans_case_harmonisation_process__produces_plans_case_table_when_harmonised_data_already_exists(
+        self,
+    ):
+        spark = PytestSparkSessionUtil().get_spark_session()
+        mock_standardised_data = spark.createDataFrame(
+            [
+                generate_standardised_row(
+                    id="1"
+                ),  # A row that already exists in harmonised and has not been modified - should be dropped
+                generate_standardised_row(
+                    id="2", planBand=2
+                ),  # A row that already exists in harmonised but has been modified
+                generate_standardised_row(
+                    id="3"
+                ),  # A new row that should be added to the harmonised table
+            ],
+            schema=generate_standardised_schema(),
+        )
+        mock_harmonised_data = spark.createDataFrame(
+            [
+                generate_expected_harmonised_plans_case_row(
+                    plans_case_id=1,
+                    caseId="1",
+                    casework_fact_key="a1ebf43414ba81de3371e314deab1cfd3363a9f7142dfefa301f65b35f392f05",
+                ),  # A row that already exists and has not been modified
+                generate_expected_harmonised_plans_case_row(
+                    plans_case_id=2,
+                    caseId="2",
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                ),  # A row that already exists but has been modified
+            ],
+            schema=generate_expected_harmonised_plans_case_schema(),
+        )
+        uncomparable_cols = ("ingestionDate", "plans_case_id")  # , "casework_fact_key")
+        expected_harmonised_data = spark.createDataFrame(
+            [
+                # generate_expected_harmonised_plans_case_row(plans_case_id=1, caseId="1", isActive="Y", casework_fact_key="a1ebf43414ba81de3371e314deab1cfd3363a9f7142dfefa301f65b35f392f05"),  # Not modified so no changes
+                generate_expected_harmonised_plans_case_row(
+                    plans_case_id=2,
+                    caseId="2",
+                    isActive="N",
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                    validTo=datetime(2025, 1, 1),
+                ),  # Out of date record for caseId2
+                generate_expected_harmonised_plans_case_row(
+                    caseId="2",
+                    planBand=2,
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                ),  # Current record for caseId 2
+                generate_expected_harmonised_plans_case_row(
+                    caseId="3",
+                    casework_fact_key="e428c036d4d833fd671933e94f64ac33586017d885c89c5838f9e64bd683b454",
+                ),  # New record from the standardised table
+            ],
+            schema=generate_expected_harmonised_plans_case_schema(),
+        ).drop(*uncomparable_cols)
+        inst = LocalPlansCaseHarmonisationProcess(spark)
+        with mock.patch.object(
+            F, "current_timestamp", return_value=F.lit(MOCK_TIMESTAMP)
+        ):
+            data_to_write, _ = inst.process(
+                source_data={
+                    "sb_plans_case": mock_standardised_data,
+                    "harmonised_plans_case": mock_harmonised_data,
+                    "harmonised_plans_contact": None,
+                    "harmonised_plans_case_contact": None,
+                    "harmonised_plans_case_lpa": None,
+                    "harmonised_plans_case_inspector": None,
+                    "harmonised_plans_case_case_officer": None,
+                    "harmonised_plans_plan_pause": None,
+                    "harmonised_plans_gateway3_submission_history": None,
+                    "harmonised_casework_fact": None,
+                }
+            )
+        actual_harmonised_data: DataFrame = data_to_write.get(
+            "odw_harmonised_db.plans_case"
+        ).get("data")
+        assert_dataframes_equal(
+            expected_harmonised_data,
+            actual_harmonised_data.drop(*uncomparable_cols),
+        )
+        # Check generated plans_case_ids are unique, and that the plans_case_id for the out of date row is left unchanged
+        actual_ids = actual_harmonised_data.select(
+            "plans_case_id", "caseId", "validTo"
+        ).collect()
+        assert (
+            len(
+                [
+                    x
+                    for x in actual_ids
+                    if x["plans_case_id"] == 2
+                    and x["caseId"] == "2"
+                    and x["validTo"] == datetime(2025, 1, 1)
+                ]
+            )
+            == 1
+        ), f"plans_case_id should be left unchanged for rows that marked as out of date"
+        assert len(set(actual_ids)) == 3, (
+            f"Expected each plans_case_id to be unique, but there are some duplicates in {actual_ids}"
         )

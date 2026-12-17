@@ -6,6 +6,7 @@ from odw.core.io.synapse_table_data_io import SynapseTableDataIO
 from odw.core.util.logging_util import LoggingUtil
 from odw.core.util.util import Util
 import pyspark.sql.functions as F
+from pyspark.sql import Window
 from pyspark.sql import DataFrame
 from pyspark.errors.exceptions.captured import AnalysisException
 from pyspark.sql.types import (
@@ -420,7 +421,7 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
         new_data_enriched = new_data.withColumn(freshness_col, F.lit(False))
         # Need to sync the schemas - TODO
         # Combine the data
-        combined_data = active_existing_data.union(new_data_enriched)
+        combined_data = active_existing_data.unionByName(new_data_enriched)
         # Set the odw primary key column for the new records
         combined_data = combined_data.withColumn(
             odw_id_col,
@@ -429,15 +430,21 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
             ),
         )
         # Select only the active records - these records may need to be updated and marked as inactive
-        combined_data = combined_data.filter(F.col("isActive"))
+        combined_data = combined_data.filter(F.col("isActive") == "Y")
         # Deduplicate by relevant fields
         non_admin_cols = set(combined_data.schema.names).difference(admin_cols)
-        combined_data = combined_data.dropDuplicates(non_admin_cols)
+        # combined_data = combined_data.dropDuplicates(list(non_admin_cols))
+        w = Window.partitionBy(*non_admin_cols)
+        combined_data = (
+            combined_data.withColumn("_count", F.count("*").over(w))
+            .filter(F.col("_count") == 1)
+            .drop("_count")
+        )
         # The remaining new data replaces the old data - update the metadata cols to reflect this
         combined_data = combined_data.withColumns(
             {
-                "isActive": F.when(F.col(freshness_col), F.lit(False)).otherwise(
-                    F.col("isValid")
+                "isActive": F.when(F.col(freshness_col), F.lit("N")).otherwise(
+                    F.lit("Y")
                 ),
                 "validTo": F.when(
                     F.col(freshness_col), F.current_timestamp()
