@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "9206704a-0c0f-4800-8b63-e75f7decce7e"
+				"spark.autotune.trackingId": "e42a9dcb-2128-4616-99e8-976d45c8513d"
 			}
 		},
 		"metadata": {
@@ -151,11 +151,18 @@
 					"    # Create table from view with specified location\n",
 					"    logInfo(f\"Creating or replacing table {spark_table_final}\")\n",
 					"\n",
-					"    df = spark.table(source_table).withColumn(\n",
-					"        \"EmployeeNo\",\n",
-					"        F.when(F.col(\"PersNo\").cast(\"string\") == \"50422251\", F.lit(\"00000000\"))\n",
-					"         .otherwise(F.col(\"EmployeeNo\"))\n",
-					"    )\n",
+					"    df = spark.table(source_table)\n",
+					"\n",
+					"    # Apply anchor override only when PersNo and PersNo1/Person1 exist in the source table\n",
+					"    target_col = next((c for c in [\"PersNo1\", \"Person1\"] if c in df.columns), None)\n",
+					"\n",
+					"    if \"PersNo\" in df.columns and target_col:\n",
+					"        logInfo(f\"Applying {target_col} = '00000000' override for PersNo = '50422251'\")\n",
+					"        df = df.withColumn(\n",
+					"            target_col,\n",
+					"            F.when(F.col(\"PersNo\").cast(\"string\").contains(\"50422251\"), F.lit(\"00000000\"))\n",
+					"             .otherwise(F.col(target_col))\n",
+					"        )\n",
 					"\n",
 					"    df.write \\\n",
 					"        .format(\"delta\") \\\n",
@@ -200,8 +207,6 @@
 					"\n",
 					"    # Output result for ADF\n",
 					"    mssparkutils.notebook.exit(json.dumps(result, indent=2))\n",
-					"\n",
-					"\n",
 					""
 				],
 				"execution_count": null
