@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "540c014f-673f-41ea-bbea-7e936bf07fd8"
+				"spark.autotune.trackingId": "9206704a-0c0f-4800-8b63-e75f7decce7e"
 			}
 		},
 		"metadata": {
@@ -135,6 +135,7 @@
 				"cell_type": "code",
 				"source": [
 					"import json\n",
+					"from pyspark.sql import functions as F\n",
 					"\n",
 					"# Initialize result dictionary\n",
 					"result = {\n",
@@ -150,13 +151,18 @@
 					"    # Create table from view with specified location\n",
 					"    logInfo(f\"Creating or replacing table {spark_table_final}\")\n",
 					"\n",
-					"    spark.sql(f\"\"\"\n",
-					"    CREATE OR REPLACE TABLE {spark_table_final}\n",
-					"    USING delta\n",
-					"    LOCATION '{delta_table_path}'\n",
-					"    AS\n",
-					"    SELECT * FROM {source_table}\n",
-					"    \"\"\")\n",
+					"    df = spark.table(source_table).withColumn(\n",
+					"        \"EmployeeNo\",\n",
+					"        F.when(F.col(\"PersNo\").cast(\"string\") == \"50422251\", F.lit(\"00000000\"))\n",
+					"         .otherwise(F.col(\"EmployeeNo\"))\n",
+					"    )\n",
+					"\n",
+					"    df.write \\\n",
+					"        .format(\"delta\") \\\n",
+					"        .mode(\"overwrite\") \\\n",
+					"        .option(\"overwriteSchema\", \"true\") \\\n",
+					"        .option(\"path\", delta_table_path) \\\n",
+					"        .saveAsTable(spark_table_final)\n",
 					"\n",
 					"    # Count records in table\n",
 					"    insert_count = spark.sql(\n",
@@ -193,7 +199,10 @@
 					"    flushLogging()\n",
 					"\n",
 					"    # Output result for ADF\n",
-					"    mssparkutils.notebook.exit(json.dumps(result, indent=2))"
+					"    mssparkutils.notebook.exit(json.dumps(result, indent=2))\n",
+					"\n",
+					"\n",
+					""
 				],
 				"execution_count": null
 			}
