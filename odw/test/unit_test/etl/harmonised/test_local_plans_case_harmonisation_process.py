@@ -1783,3 +1783,325 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
         assert len(set(actual_ids)) == 9, (
             f"Expected each case_inspector_id to be unique, but there are some duplicates in {actual_ids}"
         )
+
+    def test__local_plans_case_harmonisation_process__produces_plans_case_case_officer_table_when_harmonised_data_already_exists(
+        self,
+    ):
+        """
+        - Given I have 2 existing cases in the harmonised table
+        - When I try to load standardised data that
+            - Holds one unchanged case
+            - One modified case with a different case officer list
+            - One new case
+        - Then
+            - The old record for the modified case officer is marked as inactive
+            - New entries are added for the modified case officers
+            - New entries are added for the new case
+        """
+        spark = PytestSparkSessionUtil().get_spark_session()
+        mock_standardised_data = spark.createDataFrame(
+            [
+                generate_standardised_row(
+                    id="1"
+                ),  # A row that already exists in harmonised and has not been modified - should be dropped
+                generate_standardised_row(
+                    id="2",
+                    caseOfficerId=[
+                        "14e17eb7-c786-4b00-bae6-8b19cf15c8b9",
+                        "aNewCaseOfficer",
+                    ],
+                ),  # A row that already exists in harmonised but has been modified
+                generate_standardised_row(
+                    id="3"
+                ),  # A new row that should be added to the harmonised table
+            ],
+            schema=generate_standardised_schema(),
+        )
+        mock_harmonised_data = spark.createDataFrame(
+            [
+                generate_expected_harmonised_plans_case_case_officer_row(
+                    case_case_officer_id=1,
+                    caseOfficerId="14e17eb7-c786-4b00-bae6-8b19cf15c8b9",
+                    casework_fact_key="a1ebf43414ba81de3371e314deab1cfd3363a9f7142dfefa301f65b35f392f05",
+                ),  # A row that already exists and has not been modified
+                generate_expected_harmonised_plans_case_case_officer_row(
+                    case_case_officer_id=2,
+                    caseOfficerId="14e17eb7-c786-4b00-bae6-8b19cf15c8b9",
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                ),  # A row that already exists and has not been modified, but is in a case that has been modified
+                generate_expected_harmonised_plans_case_case_officer_row(
+                    case_case_officer_id=3,
+                    caseOfficerId="anIdToBeDeleted",
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                ),  # A row that already exists but has been modified
+            ],
+            schema=generate_expected_harmonised_plans_case_case_officer_schema(),
+        )
+        uncomparable_cols = ("ingestionDate", "case_case_officer_id")
+        expected_harmonised_data = spark.createDataFrame(
+            [
+                # generate_expected_harmonised_plans_case_row(plans_case_id=1, caseId="1", isActive="Y", casework_fact_key="a1ebf43414ba81de3371e314deab1cfd3363a9f7142dfefa301f65b35f392f05"),  # Not modified so no changes
+                generate_expected_harmonised_plans_case_case_officer_row(
+                    plans_case_id=3,
+                    caseOfficerId="anIdToBeDeleted",
+                    isActive="N",
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                    validTo=datetime(2025, 1, 1),
+                ),  # Out of date record for caseId2
+                generate_expected_harmonised_plans_case_case_officer_row(
+                    caseOfficerId="aNewCaseOfficer",
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                ),  # Current record for caseId 2
+                generate_expected_harmonised_plans_case_case_officer_row(
+                    caseOfficerId="14e17eb7-c786-4b00-bae6-8b19cf15c8b9",
+                    casework_fact_key="e428c036d4d833fd671933e94f64ac33586017d885c89c5838f9e64bd683b454",
+                ),  # New record from the standardised table
+            ],
+            schema=generate_expected_harmonised_plans_case_case_officer_schema(),
+        ).drop(*uncomparable_cols)
+        inst = LocalPlansCaseHarmonisationProcess(spark)
+        with mock.patch.object(
+            F, "current_timestamp", return_value=F.lit(MOCK_TIMESTAMP)
+        ):
+            data_to_write, _ = inst.process(
+                source_data={
+                    "sb_plans_case": mock_standardised_data,
+                    "harmonised_plans_case": None,
+                    "harmonised_plans_contact": None,
+                    "harmonised_plans_case_contact": None,
+                    "harmonised_plans_case_lpa": None,
+                    "harmonised_plans_case_inspector": None,
+                    "harmonised_plans_case_case_officer": mock_harmonised_data,
+                    "harmonised_plans_plan_pause": None,
+                    "harmonised_plans_gateway3_submission_history": None,
+                    "harmonised_casework_fact": None,
+                }
+            )
+        actual_harmonised_data: DataFrame = data_to_write.get(
+            "odw_harmonised_db.plans_case_case_officer"
+        ).get("data")
+        assert_dataframes_equal(
+            expected_harmonised_data,
+            actual_harmonised_data.drop(*uncomparable_cols),
+        )
+        # Check generated case_case_officer_ids are unique, and that the case_case_officer_id for the out of date row is left unchanged
+        actual_ids = actual_harmonised_data.select(
+            "case_case_officer_id", "caseOfficerId", "validTo"
+        ).collect()
+        assert (
+            len(
+                [
+                    x
+                    for x in actual_ids
+                    if x["case_case_officer_id"] == 3
+                    and x["caseOfficerId"] == "anIdToBeDeleted"
+                    and x["validTo"] == datetime(2025, 1, 1)
+                ]
+            )
+            == 1
+        ), (
+            "case_case_officer_id should be left unchanged for rows that marked as out of date"
+        )
+        assert len(set(actual_ids)) == 3, (
+            f"Expected each case_case_officer_id to be unique, but there are some duplicates in {actual_ids}"
+        )
+
+    def test__local_plans_case_harmonisation_process__produces_plans_plan_pause_table_when_harmonised_data_already_exists(
+        self,
+    ):
+        """
+        - Given I have 2 existing cases in the harmonised table
+        - When I try to load standardised data that
+            - Holds one unchanged case
+            - One modified case with modifed pauses
+            - One new case
+        - Then
+            - The old record for the modified case is marked as inactive
+            - New pause entries are added for the modified case
+            - New pause entries are added for the new case
+        """
+        spark = PytestSparkSessionUtil().get_spark_session()
+        mock_standardised_data = spark.createDataFrame(
+            [
+                generate_standardised_row(
+                    id="1"
+                ),  # A row that already exists in harmonised and has not been modified - should be dropped
+                generate_standardised_row(
+                    id="2",
+                    planPauses=[
+                        {
+                            "id": 43,
+                            "planPauseStartDate": datetime(
+                                2026, 12, 4, 12, 48, 14, 665000
+                            ).isoformat(),
+                            "planPauseEndDate": datetime(
+                                2026, 12, 4, 12, 48, 14, 665000
+                            ).isoformat(),
+                        },  # Unmodified
+                        {
+                            "id": 44,
+                            "planPauseStartDate": datetime(
+                                2026, 12, 5, 12, 48, 14, 665000
+                            ).isoformat(),
+                            "planPauseEndDate": datetime(
+                                2026, 12, 8, 12, 48, 14, 665000
+                            ).isoformat(),
+                        },  # Modified,
+                        # entry with id 45 has been deleted by the standardised data
+                        {
+                            "id": 46,
+                            "planPauseStartDate": datetime(
+                                2026, 12, 8, 12, 48, 14, 665000
+                            ).isoformat(),
+                            "planPauseEndDate": datetime(
+                                2026, 12, 9, 12, 48, 14, 665000
+                            ).isoformat(),
+                        },  # New
+                    ],
+                ),  # A row that already exists in harmonised but has been modified
+                generate_standardised_row(
+                    id="3",
+                    planPauses=[
+                        {
+                            "id": 47,
+                            "planPauseStartDate": datetime(
+                                2026, 12, 4, 12, 48, 14, 665000
+                            ).isoformat(),
+                            "planPauseEndDate": datetime(
+                                2026, 12, 4, 12, 48, 14, 665000
+                            ).isoformat(),
+                        }
+                    ],
+                ),  # A new row that should be added to the harmonised table
+            ],
+            schema=generate_standardised_schema(),
+        )
+        mock_harmonised_data = spark.createDataFrame(
+            [
+                generate_expected_harmonised_plans_plan_pause_row(
+                    plan_pause_id=1,
+                    pause_id=42,
+                    planPauseStartDate=datetime(2026, 12, 4, 12, 48, 14, 665000),
+                    planPauseEndDate=datetime(2026, 12, 4, 12, 48, 14, 665000),
+                    casework_fact_key="a1ebf43414ba81de3371e314deab1cfd3363a9f7142dfefa301f65b35f392f05",
+                ),  # A row that already exists and has not been modified
+                generate_expected_harmonised_plans_plan_pause_row(
+                    plan_pause_id=2,
+                    pause_id=43,
+                    planPauseStartDate=datetime(2026, 12, 4, 12, 48, 14, 665000),
+                    planPauseEndDate=datetime(2026, 12, 4, 12, 48, 14, 665000),
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                ),  # A row that already exists but has not been modified
+                generate_expected_harmonised_plans_plan_pause_row(
+                    plan_pause_id=3,
+                    pause_id=44,
+                    planPauseStartDate=datetime(2026, 12, 5, 12, 48, 14, 665000),
+                    planPauseEndDate=datetime(2026, 12, 6, 12, 48, 14, 665000),
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                ),  # A row that already exists but has been modified
+                generate_expected_harmonised_plans_plan_pause_row(
+                    plan_pause_id=4,
+                    pause_id=45,
+                    planPauseStartDate=datetime(2026, 12, 5, 12, 48, 14, 665000),
+                    planPauseEndDate=datetime(2026, 12, 6, 12, 48, 14, 665000),
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                ),  # A row that will be deleted
+            ],
+            schema=generate_expected_harmonised_plans_plan_pause_schema(),
+        )
+        uncomparable_cols = ("ingestionDate", "plan_pause_id")
+        expected_harmonised_data = spark.createDataFrame(
+            [
+                generate_expected_harmonised_plans_plan_pause_row(
+                    plan_pause_id=3,
+                    pause_id=44,
+                    planPauseStartDate=datetime(2026, 12, 5, 12, 48, 14, 665000),
+                    planPauseEndDate=datetime(2026, 12, 6, 12, 48, 14, 665000),
+                    isActive="N",
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                    validTo=datetime(2025, 1, 1),
+                ),  # Out of date record for caseId2
+                generate_expected_harmonised_plans_plan_pause_row(
+                    plan_pause_id=4,
+                    pause_id=45,
+                    planPauseStartDate=datetime(2026, 12, 5, 12, 48, 14, 665000),
+                    planPauseEndDate=datetime(2026, 12, 6, 12, 48, 14, 665000),
+                    isActive="N",
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                    validTo=datetime(2025, 1, 1),
+                ),  # Out of date record for caseId2
+                generate_expected_harmonised_plans_plan_pause_row(
+                    pause_id=44,
+                    planPauseStartDate=datetime(2026, 12, 5, 12, 48, 14, 665000),
+                    planPauseEndDate=datetime(2026, 12, 8, 12, 48, 14, 665000),
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                ),  # Current record for caseId 2
+                generate_expected_harmonised_plans_plan_pause_row(
+                    pause_id=46,
+                    planPauseStartDate=datetime(2026, 12, 8, 12, 48, 14, 665000),
+                    planPauseEndDate=datetime(2026, 12, 9, 12, 48, 14, 665000),
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                ),  # Current record for caseId 2
+                generate_expected_harmonised_plans_plan_pause_row(
+                    pause_id=47,
+                    planPauseStartDate=datetime(2026, 12, 4, 12, 48, 14, 665000),
+                    planPauseEndDate=datetime(2026, 12, 4, 12, 48, 14, 665000),
+                    casework_fact_key="e428c036d4d833fd671933e94f64ac33586017d885c89c5838f9e64bd683b454",
+                ),  # New record from the standardised table
+            ],
+            schema=generate_expected_harmonised_plans_plan_pause_schema(),
+        ).drop(*uncomparable_cols)
+        inst = LocalPlansCaseHarmonisationProcess(spark)
+        with mock.patch.object(
+            F, "current_timestamp", return_value=F.lit(MOCK_TIMESTAMP)
+        ):
+            data_to_write, _ = inst.process(
+                source_data={
+                    "sb_plans_case": mock_standardised_data,
+                    "harmonised_plans_case": None,
+                    "harmonised_plans_contact": None,
+                    "harmonised_plans_case_contact": None,
+                    "harmonised_plans_case_lpa": None,
+                    "harmonised_plans_case_inspector": None,
+                    "harmonised_plans_case_case_officer": None,
+                    "harmonised_plans_plan_pause": mock_harmonised_data,
+                    "harmonised_plans_gateway3_submission_history": None,
+                    "harmonised_casework_fact": None,
+                }
+            )
+        actual_harmonised_data: DataFrame = data_to_write.get(
+            "odw_harmonised_db.plans_plan_pause"
+        ).get("data")
+        assert_dataframes_equal(
+            expected_harmonised_data,
+            actual_harmonised_data.drop(*uncomparable_cols),
+        )
+        # Check generated plan_pause_ids are unique, and that the plan_pause_id for the out of date row is left unchanged
+        actual_ids_df = actual_harmonised_data.select(
+            "plan_pause_id", "pause_id", "validTo", "casework_fact_key"
+        )
+        actual_ids = actual_ids_df.collect()
+        assert (
+            len(
+                [
+                    x
+                    for x in actual_ids
+                    if (
+                        x["plan_pause_id"] == 3
+                        and x["pause_id"] == "44"
+                        and x["validTo"] == datetime(2025, 1, 1)
+                    )
+                    or (
+                        x["plan_pause_id"] == 4
+                        and x["pause_id"] == "45"
+                        and x["validTo"] == datetime(2025, 1, 1)
+                    )
+                ]
+            )
+            == 2
+        ), (
+            f"plan_pause_id should be left unchanged for rows that marked as out of date\n{actual_ids_df.show(100)}"
+        )
+        assert len(set(actual_ids)) == 5, (
+            f"Expected each plan_pause_id to be unique, but there are some duplicates in\n{actual_ids_df.show(100)}"
+        )
