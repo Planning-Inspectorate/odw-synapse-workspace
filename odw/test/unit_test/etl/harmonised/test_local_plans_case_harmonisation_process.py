@@ -2105,3 +2105,228 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
         assert len(set(actual_ids)) == 5, (
             f"Expected each plan_pause_id to be unique, but there are some duplicates in\n{actual_ids_df.show(100)}"
         )
+
+    def test__local_plans_case_harmonisation_process__produces_plans_gateway3_submission_history_table_when_harmonised_data_already_exists(
+        self,
+    ):
+        """
+        - Given I have 2 existing cases in the harmonised table
+        - When I try to load standardised data that
+            - Holds one unchanged case
+            - One modified case with modified gw3 submission history entries
+            - One new case
+        - Then
+            - The old record for the modified case is marked as inactive
+            - New gw3 submission entries are added for the modified case
+            - New gw3 submission entries are added for the new case
+        """
+        spark = PytestSparkSessionUtil().get_spark_session()
+        mock_standardised_data = spark.createDataFrame(
+            [
+                generate_standardised_row(
+                    id="1",
+                    gateway3Submissions=[
+                        {
+                            "id": "submission-1",
+                            "decision": "Resubmission required",
+                            "completionDate": datetime(
+                                2026, 12, 3, 12, 48, 14, 665000
+                            ).isoformat(),
+                            "submittedDate": datetime(
+                                2026, 12, 4, 12, 48, 14, 665000
+                            ).isoformat(),
+                        }
+                    ],
+                ),  # A row that already exists in harmonised and has not been modified - should be dropped
+                generate_standardised_row(
+                    id="2",
+                    planBand=2,
+                    gateway3Submissions=[
+                        {
+                            "id": "submission-2",
+                            "decision": "Resubmission required",
+                            "completionDate": datetime(
+                                2026, 12, 3, 12, 48, 14, 665000
+                            ).isoformat(),
+                            "submittedDate": datetime(
+                                2026, 12, 4, 12, 48, 14, 665000
+                            ).isoformat(),
+                        },  # Unmodified
+                        {
+                            "id": "submission-3",
+                            "decision": "Resubmission required",
+                            "completionDate": datetime(
+                                2026, 12, 3, 12, 48, 14, 665000
+                            ).isoformat(),
+                            "submittedDate": datetime(
+                                2026, 12, 5, 12, 48, 14, 665000
+                            ).isoformat(),
+                        },  # Modified
+                        # submission-4 has been deleted by the standardised data
+                        {
+                            "id": "submission-5",
+                            "decision": "Proceed to examination",
+                            "completionDate": datetime(
+                                2026, 12, 3, 12, 48, 14, 665000
+                            ).isoformat(),
+                            "submittedDate": datetime(
+                                2026, 12, 4, 12, 48, 14, 665000
+                            ).isoformat(),
+                        },  # New
+                    ],
+                ),  # A row that already exists in harmonised but has been modified
+                generate_standardised_row(
+                    id="3",
+                    gateway3Submissions=[
+                        {
+                            "id": "submission-6",
+                            "decision": "Proceed to examination",
+                            "completionDate": datetime(
+                                2026, 12, 3, 12, 48, 14, 665000
+                            ).isoformat(),
+                            "submittedDate": datetime(
+                                2026, 12, 4, 12, 48, 14, 665000
+                            ).isoformat(),
+                        },  # New
+                    ],
+                ),  # A new row that should be added to the harmonised table
+            ],
+            schema=generate_standardised_schema(),
+        )
+        mock_harmonised_data = spark.createDataFrame(
+            [
+                generate_expected_harmonised_plans_gateway3_submission_history_row(
+                    gateway3_submission_history_id=1,
+                    gateway3_submission_id="submission-1",
+                    decision="Resubmission required",
+                    completionDate=datetime(2026, 12, 3, 12, 48, 14, 665000),
+                    zsubmittedDate=datetime(2026, 12, 4, 12, 48, 14, 665000),
+                    casework_fact_key="a1ebf43414ba81de3371e314deab1cfd3363a9f7142dfefa301f65b35f392f05",
+                ),  # Will not be modified
+                generate_expected_harmonised_plans_gateway3_submission_history_row(
+                    gateway3_submission_history_id=2,
+                    gateway3_submission_id="submission-2",
+                    decision="Resubmission required",
+                    completionDate=datetime(2026, 12, 3, 12, 48, 14, 665000),
+                    zsubmittedDate=datetime(2026, 12, 4, 12, 48, 14, 665000),
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                ),  # Will not be modified
+                generate_expected_harmonised_plans_gateway3_submission_history_row(
+                    gateway3_submission_history_id=3,
+                    gateway3_submission_id="submission-3",
+                    decision="Resubmission required",
+                    completionDate=datetime(2026, 12, 3, 12, 48, 14, 665000),
+                    submittedDate=datetime(2026, 12, 4, 12, 48, 14, 665000),
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                ),  # Will be modified
+                generate_expected_harmonised_plans_gateway3_submission_history_row(
+                    gateway3_submission_history_id=4,
+                    gateway3_submission_id="submission-4",
+                    decision="Resubmission required",
+                    completionDate=datetime(2026, 12, 3, 12, 48, 14, 665000),
+                    zsubmittedDate=datetime(2026, 12, 4, 12, 48, 14, 665000),
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                ),  # Will be deleted
+            ],
+            schema=generate_expected_harmonised_plans_gateway3_submission_history_schema(),
+        )
+        uncomparable_cols = ("ingestionDate", "gateway3_submission_history_id")
+        expected_harmonised_data = spark.createDataFrame(
+            [
+                generate_expected_harmonised_plans_gateway3_submission_history_row(
+                    gateway3_submission_history_id=3,
+                    gateway3_submission_id="submission-3",
+                    decision="Resubmission required",
+                    completionDate=datetime(2026, 12, 3, 12, 48, 14, 665000),
+                    submittedDate=datetime(2026, 12, 4, 12, 48, 14, 665000),
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                    isActive="N",
+                    validTo=datetime(2025, 1, 1),
+                ),  # Out of date record for caseId2
+                generate_expected_harmonised_plans_gateway3_submission_history_row(
+                    gateway3_submission_history_id=4,
+                    gateway3_submission_id="submission-4",
+                    decision="Resubmission required",
+                    completionDate=datetime(2026, 12, 3, 12, 48, 14, 665000),
+                    zsubmittedDate=datetime(2026, 12, 4, 12, 48, 14, 665000),
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                    isActive="N",
+                    validTo=datetime(2025, 1, 1),
+                ),  # Out of date record for caseId2
+                generate_expected_harmonised_plans_gateway3_submission_history_row(
+                    gateway3_submission_id="submission-3",
+                    decision="Resubmission required",
+                    completionDate=datetime(2026, 12, 3, 12, 48, 14, 665000),
+                    submittedDate=datetime(2026, 12, 5, 12, 48, 14, 665000),
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                ),  # Current record for caseId 2
+                generate_expected_harmonised_plans_gateway3_submission_history_row(
+                    gateway3_submission_id="submission-5",
+                    decision="Proceed to examination",
+                    completionDate=datetime(2026, 12, 3, 12, 48, 14, 665000),
+                    submittedDate=datetime(2026, 12, 4, 12, 48, 14, 665000),
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                ),  # New record for caseId 2
+                generate_expected_harmonised_plans_gateway3_submission_history_row(
+                    gateway3_submission_id="submission-6",
+                    decision="Proceed to examination",
+                    completionDate=datetime(2026, 12, 3, 12, 48, 14, 665000),
+                    submittedDate=datetime(2026, 12, 4, 12, 48, 14, 665000),
+                    casework_fact_key="e428c036d4d833fd671933e94f64ac33586017d885c89c5838f9e64bd683b454",
+                ),  # New record from the standardised table
+            ],
+            schema=generate_expected_harmonised_plans_gateway3_submission_history_schema(),
+        ).drop(*uncomparable_cols)
+        inst = LocalPlansCaseHarmonisationProcess(spark)
+        with mock.patch.object(
+            F, "current_timestamp", return_value=F.lit(MOCK_TIMESTAMP)
+        ):
+            data_to_write, _ = inst.process(
+                source_data={
+                    "sb_plans_case": mock_standardised_data,
+                    "harmonised_plans_case": None,
+                    "harmonised_plans_contact": None,
+                    "harmonised_plans_case_contact": None,
+                    "harmonised_plans_case_lpa": None,
+                    "harmonised_plans_case_inspector": None,
+                    "harmonised_plans_case_case_officer": None,
+                    "harmonised_plans_plan_pause": None,
+                    "harmonised_plans_gateway3_submission_history": mock_harmonised_data,
+                    "harmonised_casework_fact": None,
+                }
+            )
+        actual_harmonised_data: DataFrame = data_to_write.get(
+            "odw_harmonised_db.plans_gateway3_submission_history"
+        ).get("data")
+        assert_dataframes_equal(
+            expected_harmonised_data,
+            actual_harmonised_data.drop(*uncomparable_cols),
+        )
+        # Check generated gateway3_submission_history_ids are unique, and that the gateway3_submission_history_id for the out of date row is left unchanged
+        actual_ids = actual_harmonised_data.select(
+            "gateway3_submission_history_id", "gateway3_submission_id", "validTo"
+        ).collect()
+        assert (
+            len(
+                [
+                    x
+                    for x in actual_ids
+                    if (
+                        x["gateway3_submission_history_id"] == 3
+                        and x["gateway3_submission_id"] == "submission-3"
+                        and x["validTo"] == datetime(2025, 1, 1)
+                    )
+                    or (
+                        x["gateway3_submission_history_id"] == 4
+                        and x["gateway3_submission_id"] == "submission-4"
+                        and x["validTo"] == datetime(2025, 1, 1)
+                    )
+                ]
+            )
+            == 2
+        ), (
+            f"gateway3_submission_history_id should be left unchanged for rows that marked as out of date"
+        )
+        assert len(set(actual_ids)) == 5, (
+            f"Expected each gateway3_submission_history_id to be unique, but there are some duplicates in {actual_ids}"
+        )
