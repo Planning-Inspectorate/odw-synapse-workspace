@@ -192,6 +192,7 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
         return self._harmonise_table(mapped_data)
 
     def _harmonise_plans_contact(self, data: DataFrame) -> DataFrame:
+        # TODO need to update this to handle data from caseProgrammeOfficer, currently this is not sent by local plans
         contact_data = data.select(
             F.col("plans_case_id"),
             F.explode("lpaContact").alias("exploded"),
