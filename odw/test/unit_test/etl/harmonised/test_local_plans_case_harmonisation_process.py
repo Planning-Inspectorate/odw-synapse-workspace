@@ -1286,6 +1286,17 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
     def test__local_plans_case_harmonisation_process__produces_plans_case_table_when_harmonised_data_already_exists(
         self,
     ):
+        """
+        - Given I have 2 existing cases in the harmonised table
+        - When I try to load standardised data that
+            - Holds one unchanged case
+            - One modified case
+            - One new case
+        - Then
+            - The old record for the modified case is marked as inactive
+            - A new entry is added for the modified case
+            - A new entry is added for the new case
+        """
         spark = PytestSparkSessionUtil().get_spark_session()
         mock_standardised_data = spark.createDataFrame(
             [
@@ -1382,4 +1393,393 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
         ), f"plans_case_id should be left unchanged for rows that marked as out of date"
         assert len(set(actual_ids)) == 3, (
             f"Expected each plans_case_id to be unique, but there are some duplicates in {actual_ids}"
+        )
+
+    def test__local_plans_case_harmonisation_process__produces_plans_case_lpa_table_when_harmonised_data_already_exists(
+        self,
+    ):
+        """
+        - Given I have two existing cases, each with one LPA assigned
+        - When the standardised data
+            - modifies the assigned LPA for one case
+            - and introduces one new case
+        - Then
+            - the old LPA entry should be marked as inactive
+            - the updated LPA entry should be added as a new record
+            - the LPA entry for the new case should be added as a new record
+        """
+        spark = PytestSparkSessionUtil().get_spark_session()
+        mock_standardised_data = spark.createDataFrame(
+            [
+                generate_standardised_row(
+                    id="1", lpaId=["LPA-1"]
+                ),  # A row that already exists in harmonised and has not been modified - should be dropped
+                generate_standardised_row(
+                    id="2", planBand=2, lpaId=["LPA-3"]
+                ),  # A row that already exists in harmonised but has been modified
+                generate_standardised_row(
+                    id="3", lpaId=["LPA-4"]
+                ),  # A new row that should be added to the harmonised table
+            ],
+            schema=generate_standardised_schema(),
+        )
+        mock_harmonised_data = spark.createDataFrame(
+            [
+                generate_expected_harmonised_plans_case_lpa_row(
+                    case_lpa_id=1,
+                    casework_fact_key="a1ebf43414ba81de3371e314deab1cfd3363a9f7142dfefa301f65b35f392f05",
+                    pinsLpaCode="LPA-1",
+                ),  # A row that already exists and has not been modified
+                generate_expected_harmonised_plans_case_lpa_row(
+                    case_lpa_id=2,
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                    pinsLpaCode="LPA-2",
+                ),  # A row that already exists but has been modified
+            ],
+            schema=generate_expected_harmonised_plans_case_lpa_schema(),
+        )
+        uncomparable_cols = ("ingestionDate", "case_lpa_id")  # , "casework_fact_key")
+        expected_harmonised_data = spark.createDataFrame(
+            [
+                # generate_expected_harmonised_plans_case_row(plans_case_id=1, caseId="1", isActive="Y", casework_fact_key="a1ebf43414ba81de3371e314deab1cfd3363a9f7142dfefa301f65b35f392f05"),  # Not modified so no changes
+                generate_expected_harmonised_plans_case_lpa_row(
+                    case_lpa_id=2,
+                    pinsLpaCode="LPA-2",
+                    isActive="N",
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                    validTo=datetime(2025, 1, 1),
+                ),  # Out of date record for caseId2
+                generate_expected_harmonised_plans_case_lpa_row(
+                    pinsLpaCode="LPA-3",
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                ),  # Current record for caseId 2
+                generate_expected_harmonised_plans_case_lpa_row(
+                    pinsLpaCode="LPA-4",
+                    casework_fact_key="e428c036d4d833fd671933e94f64ac33586017d885c89c5838f9e64bd683b454",
+                ),  # New record from the standardised table
+            ],
+            schema=generate_expected_harmonised_plans_case_lpa_schema(),
+        ).drop(*uncomparable_cols)
+        inst = LocalPlansCaseHarmonisationProcess(spark)
+        with mock.patch.object(
+            F, "current_timestamp", return_value=F.lit(MOCK_TIMESTAMP)
+        ):
+            data_to_write, _ = inst.process(
+                source_data={
+                    "sb_plans_case": mock_standardised_data,
+                    "harmonised_plans_case": None,
+                    "harmonised_plans_contact": None,
+                    "harmonised_plans_case_contact": None,
+                    "harmonised_plans_case_lpa": mock_harmonised_data,
+                    "harmonised_plans_case_inspector": None,
+                    "harmonised_plans_case_case_officer": None,
+                    "harmonised_plans_plan_pause": None,
+                    "harmonised_plans_gateway3_submission_history": None,
+                    "harmonised_casework_fact": None,
+                }
+            )
+        actual_harmonised_data: DataFrame = data_to_write.get(
+            "odw_harmonised_db.plans_case_lpa"
+        ).get("data")
+        assert_dataframes_equal(
+            expected_harmonised_data,
+            actual_harmonised_data.drop(*uncomparable_cols),
+        )
+        # Check generated case_lpa_ids are unique, and that the case_lpa_id for the out of date row is left unchanged
+        actual_ids = actual_harmonised_data.select(
+            "case_lpa_id", "pinsLpaCode", "validTo"
+        ).collect()
+        assert (
+            len(
+                [
+                    x
+                    for x in actual_ids
+                    if x["case_lpa_id"] == 2
+                    and x["pinsLpaCode"] == "LPA-2"
+                    and x["validTo"] == datetime(2025, 1, 1)
+                ]
+            )
+            == 1
+        ), f"case_lpa_id should be left unchanged for rows that marked as out of date"
+        assert len(set(actual_ids)) == 3, (
+            f"Expected each case_lpa_id to be unique, but there are some duplicates in {actual_ids}"
+        )
+
+    def test__local_plans_case_harmonisation_process__produces_plans_case_inspector_table_when_harmonised_data_already_exists(
+        self,
+    ):
+        """
+        - Given I have 2 existing cases in the harmonised table
+        - When I try to load standardised data that
+            - Holds one unchanged case
+            - One case with modified inspectors
+            - One new case
+        - Then
+            - The old inspector records for the modified case are marked as inactive
+            - New inspector entries are added for the modified case
+            - New  inspector entries are added for the new case
+        """
+        spark = PytestSparkSessionUtil().get_spark_session()
+        mock_standardised_data = spark.createDataFrame(
+            [
+                generate_standardised_row(
+                    id="1"
+                ),  # A row that already exists in harmonised and has not been modified - should be dropped
+                generate_standardised_row(
+                    id="2",
+                    planBand=2,
+                    # Gateway2Assessor is left unchanged
+                    gateway3AssessorId=[
+                        {
+                            "entraId": "id3",
+                            "appointmentDate": datetime(2026, 1, 3).isoformat(),
+                            "endDate": datetime(2026, 1, 4).isoformat(),
+                        },
+                        {
+                            "entraId": "id6",
+                            "appointmentDate": datetime(2026, 1, 3).isoformat(),
+                            "endDate": None,
+                        },
+                    ],  # One new gateway3Assessor is added
+                    examiningInspectorId=[
+                        {
+                            "entraId": "id4",
+                            "appointmentDate": datetime(2026, 1, 5).isoformat(),
+                            "endDate": datetime(
+                                2027, 2, 4
+                            ).isoformat(),  # The existing record has its endDate adjusted
+                        }
+                    ],
+                    qaInspectorId=[],  # qaInspectors all deleted
+                ),  # A row that already exists in harmonised but has been modified
+                generate_standardised_row(
+                    id="3"
+                ),  # A new row that should be added to the harmonised table
+            ],
+            schema=generate_standardised_schema(),
+        )
+
+        mock_harmonised_data = spark.createDataFrame(
+            [
+                # For the first case
+                generate_expected_harmonised_plans_case_inspector_row(
+                    case_inspector_id=1,
+                    inspector_id="id1",
+                    inspector_role="Gateway 2 assessor",
+                    appointmentDate=datetime(2026, 1, 1),
+                    endDate=datetime(2026, 1, 3),
+                    casework_fact_key="a1ebf43414ba81de3371e314deab1cfd3363a9f7142dfefa301f65b35f392f05",
+                ),  # A row that already exists and has not been modified
+                generate_expected_harmonised_plans_case_inspector_row(
+                    case_inspector_id=2,
+                    inspector_id="id2",
+                    inspector_role="Gateway 2 assessor",
+                    appointmentDate=datetime(2026, 1, 2),
+                    endDate=datetime(2026, 2, 1),
+                    casework_fact_key="a1ebf43414ba81de3371e314deab1cfd3363a9f7142dfefa301f65b35f392f05",
+                ),  # A row that already exists and has not been modified
+                generate_expected_harmonised_plans_case_inspector_row(
+                    case_inspector_id=3,
+                    inspector_id="id3",
+                    inspector_role="Gateway 3 assessor",
+                    appointmentDate=datetime(2026, 1, 3),
+                    endDate=datetime(2026, 1, 4),
+                    casework_fact_key="a1ebf43414ba81de3371e314deab1cfd3363a9f7142dfefa301f65b35f392f05",
+                ),  # A row that already exists and has not been modified
+                generate_expected_harmonised_plans_case_inspector_row(
+                    case_inspector_id=4,
+                    inspector_id="id4",
+                    inspector_role="Examining inspector",
+                    appointmentDate=datetime(2026, 1, 5),
+                    endDate=datetime(2026, 2, 4),
+                    casework_fact_key="a1ebf43414ba81de3371e314deab1cfd3363a9f7142dfefa301f65b35f392f05",
+                ),  # A row that already exists and has not been modified
+                generate_expected_harmonised_plans_case_inspector_row(
+                    case_inspector_id=5,
+                    inspector_id="id5",
+                    inspector_role="QA inspector",
+                    appointmentDate=datetime(2026, 1, 6),
+                    endDate=datetime(2026, 6, 2),
+                    casework_fact_key="a1ebf43414ba81de3371e314deab1cfd3363a9f7142dfefa301f65b35f392f05",
+                ),  # A row that already exists and has not been modified.
+                # For the 2nd case
+                generate_expected_harmonised_plans_case_inspector_row(
+                    case_inspector_id=6,
+                    inspector_id="id1",
+                    inspector_role="Gateway 2 assessor",
+                    appointmentDate=datetime(2026, 1, 1),
+                    endDate=datetime(2026, 1, 3),
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                ),  # A row that already exists but has been modified
+                generate_expected_harmonised_plans_case_inspector_row(
+                    case_inspector_id=7,
+                    inspector_id="id2",
+                    inspector_role="Gateway 2 assessor",
+                    appointmentDate=datetime(2026, 1, 2),
+                    endDate=datetime(2026, 2, 1),
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                ),  # A row that already exists but has been modified
+                generate_expected_harmonised_plans_case_inspector_row(
+                    case_inspector_id=8,
+                    inspector_id="id3",
+                    inspector_role="Gateway 3 assessor",
+                    appointmentDate=datetime(2026, 1, 3),
+                    endDate=datetime(2026, 1, 4),
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                ),  # A row that already exists but has been modified
+                generate_expected_harmonised_plans_case_inspector_row(
+                    case_inspector_id=9,
+                    inspector_id="id4",
+                    inspector_role="Examining inspector",
+                    appointmentDate=datetime(2026, 1, 5),
+                    endDate=datetime(2026, 2, 4),
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                ),  # A row that already exists but has been modified
+                generate_expected_harmonised_plans_case_inspector_row(
+                    case_inspector_id=10,
+                    inspector_id="id5",
+                    inspector_role="QA inspector",
+                    appointmentDate=datetime(2026, 1, 6),
+                    endDate=datetime(2026, 6, 2),
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                ),  # A row that already exists but has been modified
+            ],
+            schema=generate_expected_harmonised_plans_case_inspector_schema(),
+        )
+        uncomparable_cols = (
+            "ingestionDate",
+            "case_inspector_id",
+        )  # , "casework_fact_key")
+        expected_harmonised_data = spark.createDataFrame(
+            [
+                # generate_expected_harmonised_plans_case_row(plans_case_id=1, caseId="1", isActive="Y", casework_fact_key="a1ebf43414ba81de3371e314deab1cfd3363a9f7142dfefa301f65b35f392f05"),  # Not modified so no changes
+                generate_expected_harmonised_plans_case_inspector_row(
+                    case_inspector_id=9,
+                    inspector_id="id4",
+                    inspector_role="Examining inspector",
+                    isActive="N",
+                    appointmentDate=datetime(2026, 1, 5),
+                    endDate=datetime(2026, 2, 4),
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                    validTo=datetime(2025, 1, 1),
+                ),  # Out of date record for caseId2
+                generate_expected_harmonised_plans_case_inspector_row(
+                    case_inspector_id=10,
+                    inspector_id="id5",
+                    inspector_role="QA inspector",
+                    isActive="N",
+                    appointmentDate=datetime(2026, 1, 6),
+                    endDate=datetime(2026, 6, 2),
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                    validTo=datetime(2025, 1, 1),
+                ),  # Out of date record for caseId2
+                generate_expected_harmonised_plans_case_inspector_row(
+                    inspector_id="id6",
+                    inspector_role="Gateway 3 assessor",
+                    appointmentDate=datetime(2026, 1, 3),
+                    endDate=None,
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                ),  # Current record for caseId 2
+                generate_expected_harmonised_plans_case_inspector_row(
+                    inspector_id="id4",
+                    inspector_role="Examining inspector",
+                    appointmentDate=datetime(2026, 1, 5),
+                    endDate=datetime(
+                        2027, 2, 4
+                    ),  # The endDate has been modified, so should appear as a new entry
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                ),  # Current record for caseId 2
+                generate_expected_harmonised_plans_case_inspector_row(
+                    inspector_id="id1",
+                    inspector_role="Gateway 2 assessor",
+                    appointmentDate=datetime(2026, 1, 1),
+                    endDate=datetime(2026, 1, 3),
+                    casework_fact_key="e428c036d4d833fd671933e94f64ac33586017d885c89c5838f9e64bd683b454",
+                ),  # New record from the standardised table
+                generate_expected_harmonised_plans_case_inspector_row(
+                    inspector_id="id2",
+                    inspector_role="Gateway 2 assessor",
+                    appointmentDate=datetime(2026, 1, 2),
+                    endDate=datetime(2026, 2, 1),
+                    casework_fact_key="e428c036d4d833fd671933e94f64ac33586017d885c89c5838f9e64bd683b454",
+                ),  # New record from the standardised table
+                generate_expected_harmonised_plans_case_inspector_row(
+                    inspector_id="id3",
+                    inspector_role="Gateway 3 assessor",
+                    appointmentDate=datetime(2026, 1, 3),
+                    endDate=datetime(2026, 1, 4),
+                    casework_fact_key="e428c036d4d833fd671933e94f64ac33586017d885c89c5838f9e64bd683b454",
+                ),  # New record from the standardised table
+                generate_expected_harmonised_plans_case_inspector_row(
+                    inspector_id="id4",
+                    inspector_role="Examining inspector",
+                    appointmentDate=datetime(2026, 1, 5),
+                    endDate=datetime(2026, 2, 4),
+                    casework_fact_key="e428c036d4d833fd671933e94f64ac33586017d885c89c5838f9e64bd683b454",
+                ),  # New record from the standardised table
+                generate_expected_harmonised_plans_case_inspector_row(
+                    inspector_id="id5",
+                    inspector_role="QA inspector",
+                    appointmentDate=datetime(2026, 1, 6),
+                    endDate=datetime(2026, 6, 2),
+                    casework_fact_key="e428c036d4d833fd671933e94f64ac33586017d885c89c5838f9e64bd683b454",
+                ),  # New record from the standardised table
+            ],
+            schema=generate_expected_harmonised_plans_case_inspector_schema(),
+        ).drop(*uncomparable_cols)
+        inst = LocalPlansCaseHarmonisationProcess(spark)
+        with mock.patch.object(
+            F, "current_timestamp", return_value=F.lit(MOCK_TIMESTAMP)
+        ):
+            data_to_write, _ = inst.process(
+                source_data={
+                    "sb_plans_case": mock_standardised_data,
+                    "harmonised_plans_case": None,
+                    "harmonised_plans_contact": None,
+                    "harmonised_plans_case_contact": None,
+                    "harmonised_plans_case_lpa": None,
+                    "harmonised_plans_case_inspector": mock_harmonised_data,
+                    "harmonised_plans_case_case_officer": None,
+                    "harmonised_plans_plan_pause": None,
+                    "harmonised_plans_gateway3_submission_history": None,
+                    "harmonised_casework_fact": None,
+                }
+            )
+        actual_harmonised_data: DataFrame = data_to_write.get(
+            "odw_harmonised_db.plans_case_inspector"
+        ).get("data")
+        assert_dataframes_equal(
+            expected_harmonised_data,
+            actual_harmonised_data.drop(*uncomparable_cols),
+        )
+        # Check generated case_inspector_ids are unique, and that the case_inspector_id for the out of date row is left unchanged
+        actual_ids = actual_harmonised_data.select(
+            "case_inspector_id", "inspector_id", "validTo"
+        ).collect()
+        actual_harmonised_data.select(
+            "case_inspector_id", "inspector_id", "validTo"
+        ).show()
+        assert (
+            len(
+                [
+                    x
+                    for x in actual_ids
+                    if (
+                        x["case_inspector_id"] == 9
+                        and x["inspector_id"] == "id4"
+                        and x["validTo"] == datetime(2025, 1, 1)
+                    )
+                    or (
+                        x["case_inspector_id"] == 10
+                        and x["inspector_id"] == "id5"
+                        and x["validTo"] == datetime(2025, 1, 1)
+                    )
+                ]
+            )
+            == 2
+        ), (
+            f"case_inspector_id should be left unchanged for rows that marked as out of date"
+        )
+        assert len(set(actual_ids)) == 9, (
+            f"Expected each case_inspector_id to be unique, but there are some duplicates in {actual_ids}"
         )

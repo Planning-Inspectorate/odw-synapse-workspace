@@ -255,11 +255,10 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
             "appointmentDate": F.col("exploded.appointmentDate").cast(TimestampType()),
             "endDate": F.col("exploded.endDate").cast(TimestampType()),
             "inspector_role": F.col("inspector_role"),
+            "casework_fact_id": F.col("casework_fact_id"),
         }
         harmonised_inspector_data = [
-            data.withColumns(cols_to_keep).select(
-                *cols_to_keep, "message_id", "casework_fact_id"
-            )
+            data.withColumns(cols_to_keep).select(*cols_to_keep, "message_id")
             for data in (
                 gateway2_assessors,
                 gateway3_assessors,
