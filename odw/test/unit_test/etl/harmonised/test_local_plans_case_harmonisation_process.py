@@ -1395,6 +1395,273 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
             f"Expected each plans_case_id to be unique, but there are some duplicates in {actual_ids}"
         )
 
+    def test__local_plans_case_harmonisation_process__produces_plans_contact_table_when_harmonised_data_already_exists(
+        self,
+    ):
+        """
+        - Given I have 2 existing cases in the harmonised table
+        - When I try to load standardised data that
+            - Holds one unchanged case
+            - One modified case
+            - One new case
+        - Then
+            - The old record for the modified case is marked as inactive
+            - A new entry is added for the modified case
+            - A new entry is added for the new case
+        """
+        spark = PytestSparkSessionUtil().get_spark_session()
+        mock_standardised_data = spark.createDataFrame(
+            [
+                generate_standardised_row(
+                    id="1",
+                    lpaContact=[
+                        {
+                            "id": "contact-1",
+                            "firstName": "Sheev",
+                            "lastName": "Palpatine",
+                            "emailAddress": "someemail@pins.gov.uk",
+                            "phone": "",
+                            "pinsLpaCode": "lpa-3",
+                            "startDate": None,
+                            "endDate": None,
+                        }
+                    ],
+                    caseProgrammeOfficer=[],
+                ),  # A row that already exists in harmonised and has not been modified - should be dropped
+                generate_standardised_row(
+                    id="2",
+                    planBand=2,
+                    lpaContact=[
+                        {
+                            "id": "contact-2",
+                            "firstName": "Anakin",
+                            "lastName": "Skywalker",
+                            "emailAddress": "someemail@pins.gov.uk",
+                            "phone": "",
+                            "pinsLpaCode": "lpa-3",
+                            "startDate": None,
+                            "endDate": None,
+                        },  # Unmodified
+                        {
+                            "id": "contact-3",
+                            "firstName": "Hego",
+                            "lastName": "Damask",
+                            "emailAddress": "someemail@pins.gov.uk",
+                            "phone": "",
+                            "pinsLpaCode": "lpa-3",
+                            "startDate": None,
+                            "endDate": None,
+                        },  # Modified
+                        # contact-4 will be deleted
+                        {
+                            "id": "contact-5",
+                            "firstName": "Darth",
+                            "lastName": "Tenebrous",
+                            "emailAddress": "someemail@pins.gov.uk",
+                            "phone": "",
+                            "pinsLpaCode": "lpa-3",
+                            "startDate": None,
+                            "endDate": None,
+                        },  # Added
+                    ],
+                    caseProgrammeOfficer=[],
+                ),  # A row that already exists in harmonised but has been modified
+                generate_standardised_row(
+                    id="3",
+                    lpaContact=[
+                        {
+                            "id": "contact-6",
+                            "firstName": "Darth",
+                            "lastName": "Bane",
+                            "emailAddress": "someemail@pins.gov.uk",
+                            "phone": "",
+                            "pinsLpaCode": "lpa-3",
+                            "startDate": None,
+                            "endDate": None,
+                        }
+                    ],
+                    caseProgrammeOfficer=[],
+                ),  # A new row that should be added to the harmonised table
+            ],
+            schema=generate_standardised_schema(),
+        )
+        mock_harmonised_data = spark.createDataFrame(
+            [
+                generate_expected_harmonised_plans_contact_row(
+                    contact_id=1,
+                    id="contact-1",
+                    firstName="Sheev",
+                    lastName="Palpatine",
+                    emailAddress="someemail@pins.gov.uk",
+                    phone="",
+                    pinsLpaCode="lpa-3",
+                    startDate=None,
+                    endDate=None,
+                    casework_fact_key="a1ebf43414ba81de3371e314deab1cfd3363a9f7142dfefa301f65b35f392f05",
+                ),  # A row that already exists and has not been modified
+                generate_expected_harmonised_plans_contact_row(
+                    contact_id=2,
+                    id="contact-2",
+                    firstName="Anakin",
+                    lastName="Skywalker",
+                    emailAddress="someemail@pins.gov.uk",
+                    phone="",
+                    pinsLpaCode="lpa-3",
+                    startDate=None,
+                    endDate=None,
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                ),  # A row that already exists and will not be modified
+                generate_expected_harmonised_plans_contact_row(
+                    contact_id=3,
+                    id="contact-3",
+                    firstName="Hego",
+                    lastName="Damask",
+                    emailAddress="someemail@pins.gov.uk",
+                    phone="12345",
+                    pinsLpaCode="lpa-3",
+                    startDate=None,
+                    endDate=None,
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                ),  # A row that already exists but will be modified
+                generate_expected_harmonised_plans_contact_row(
+                    contact_id=4,
+                    id="contact-4",
+                    firstName="Darth",
+                    lastName="Tyranus",
+                    emailAddress="someemail@pins.gov.uk",
+                    phone="",
+                    pinsLpaCode="lpa-3",
+                    startDate=None,
+                    endDate=None,
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                ),  # This row will be deleted
+            ],
+            schema=generate_expected_harmonised_plans_contact_schema(),
+        )
+        uncomparable_cols = ("ingestionDate", "contact_id")
+        expected_harmonised_data = spark.createDataFrame(
+            [
+                # generate_expected_harmonised_plans_case_row(plans_case_id=1, caseId="1", isActive="Y", casework_fact_key="a1ebf43414ba81de3371e314deab1cfd3363a9f7142dfefa301f65b35f392f05"),  # Not modified so no changes
+                generate_expected_harmonised_plans_contact_row(
+                    contact_id=3,
+                    id="contact-3",
+                    firstName="Hego",
+                    lastName="Damask",
+                    emailAddress="someemail@pins.gov.uk",
+                    phone="12345",
+                    pinsLpaCode="lpa-3",
+                    startDate=None,
+                    endDate=None,
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                    isActive="N",
+                    validTo=datetime(2025, 1, 1),
+                ),  # Out of date record for caseId2
+                generate_expected_harmonised_plans_contact_row(
+                    contact_id=3,
+                    id="contact-3",
+                    firstName="Hego",
+                    lastName="Damask",
+                    emailAddress="someemail@pins.gov.uk",
+                    phone="",
+                    pinsLpaCode="lpa-3",
+                    startDate=None,
+                    endDate=None,
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                ),  # Updated record for caseId2
+                generate_expected_harmonised_plans_contact_row(
+                    contact_id=4,
+                    id="contact-4",
+                    firstName="Darth",
+                    lastName="Tyranus",
+                    emailAddress="someemail@pins.gov.uk",
+                    phone="",
+                    pinsLpaCode="lpa-3",
+                    startDate=None,
+                    endDate=None,
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                    isActive="N",
+                    validTo=datetime(2025, 1, 1),
+                ),  # Deleted
+                generate_expected_harmonised_plans_contact_row(
+                    contact_id=4,
+                    id="contact-5",
+                    firstName="Darth",
+                    lastName="Tenebrous",
+                    emailAddress="someemail@pins.gov.uk",
+                    phone="",
+                    pinsLpaCode="lpa-3",
+                    startDate=None,
+                    endDate=None,
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                ),  # New record for case 2
+                generate_expected_harmonised_plans_contact_row(
+                    contact_id=5,
+                    id="contact-6",
+                    firstName="Darth",
+                    lastName="Bane",
+                    emailAddress="someemail@pins.gov.uk",
+                    phone="",
+                    pinsLpaCode="lpa-3",
+                    startDate=None,
+                    endDate=None,
+                    casework_fact_key="e428c036d4d833fd671933e94f64ac33586017d885c89c5838f9e64bd683b454",
+                ),  # New record from the standardised table
+            ],
+            schema=generate_expected_harmonised_plans_contact_schema(),
+        ).drop(*uncomparable_cols)
+        inst = LocalPlansCaseHarmonisationProcess(spark)
+        with mock.patch.object(
+            F, "current_timestamp", return_value=F.lit(MOCK_TIMESTAMP)
+        ):
+            data_to_write, _ = inst.process(
+                source_data={
+                    "sb_plans_case": mock_standardised_data,
+                    "harmonised_plans_case": None,
+                    "harmonised_plans_contact": mock_harmonised_data,
+                    "harmonised_plans_case_contact": None,
+                    "harmonised_plans_case_lpa": None,
+                    "harmonised_plans_case_inspector": None,
+                    "harmonised_plans_case_case_officer": None,
+                    "harmonised_plans_plan_pause": None,
+                    "harmonised_plans_gateway3_submission_history": None,
+                    "harmonised_casework_fact": None,
+                }
+            )
+        actual_harmonised_data: DataFrame = data_to_write.get(
+            "odw_harmonised_db.plans_contact"
+        ).get("data")
+        assert_dataframes_equal(
+            expected_harmonised_data,
+            actual_harmonised_data.drop(*uncomparable_cols),
+        )
+        # Check generated contact_ids are unique, and that the contact_id for the out of date row is left unchanged
+        actual_ids_df = actual_harmonised_data.select("contact_id", "id", "validTo")
+        actual_ids = actual_ids_df.collect()
+        assert (
+            len(
+                [
+                    x
+                    for x in actual_ids
+                    if (
+                        x["contact_id"] == 3
+                        and x["id"] == "contact-3"
+                        and x["validTo"] == datetime(2025, 1, 1)
+                    )
+                    or (
+                        x["contact_id"] == 4
+                        and x["id"] == "contact-4"
+                        and x["validTo"] == datetime(2025, 1, 1)
+                    )
+                ]
+            )
+            == 2
+        ), (
+            f"contact_id should be left unchanged for rows that marked as out of date. \n {actual_ids_df.show(100)}"
+        )
+        assert len(set(actual_ids)) == 5, (
+            f"Expected each contact_id to be unique, but there are some duplicates in {actual_ids}"
+        )
+
     def test__local_plans_case_harmonisation_process__produces_plans_case_lpa_table_when_harmonised_data_already_exists(
         self,
     ):
