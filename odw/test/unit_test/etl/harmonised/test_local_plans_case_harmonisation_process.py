@@ -1325,6 +1325,11 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     caseId="2",
                     casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
                 ),  # A row that already exists but has been modified
+                generate_expected_harmonised_plans_case_row(
+                    plans_case_id=4,
+                    caseId="14",
+                    casework_fact_key="EXISTING_CASEWORK_FACT_KEY",
+                ),  # A row that already exists and is not included in the standardised data, so should be dropped from the output
             ],
             schema=generate_expected_harmonised_plans_case_schema(),
         )
@@ -1935,6 +1940,11 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     endDate=datetime(2026, 6, 2),
                     casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
                 ),  # A row that already exists but has been modified
+                generate_expected_harmonised_plans_case_inspector_row(
+                    case_inspector_id=20,
+                    inspector_id="id20",
+                    casework_fact_key="EXISTING_CASEWORK_FACT_KEY",
+                ),  # A row that already exists and is not included in the standardised data, so should be dropped from the output
             ],
             schema=generate_expected_harmonised_plans_case_inspector_schema(),
         )
@@ -2126,6 +2136,11 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     caseOfficerId="anIdToBeDeleted",
                     casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
                 ),  # A row that already exists but has been modified
+                generate_expected_harmonised_plans_case_case_officer_row(
+                    case_case_officer_id=20,
+                    caseOfficerId="id20",
+                    casework_fact_key="EXISTING_CASEWORK_FACT_KEY",
+                ),  # A row that already exists and is not included in the standardised data, so should be dropped from the output
             ],
             schema=generate_expected_harmonised_plans_case_case_officer_schema(),
         )
@@ -2519,6 +2534,10 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     zsubmittedDate=datetime(2026, 12, 4, 12, 48, 14, 665000),
                     casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
                 ),  # Will be deleted
+                generate_expected_harmonised_plans_gateway3_submission_history_row(
+                    gateway3_submission_history_id=20,
+                    casework_fact_key="EXISTING_CASEWORK_FACT_KEY",
+                ),  # A row that already exists and is not included in the standardised data, so should be dropped from the output
             ],
             schema=generate_expected_harmonised_plans_gateway3_submission_history_schema(),
         )
