@@ -399,7 +399,11 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
         return table_specific_harmonisations.get(table_name)(data)
 
     def _add_new_records_to_harmonised_table(
-        self, existing_data: DataFrame | None, new_data: DataFrame, odw_id_col: str
+        self,
+        existing_data: DataFrame | None,
+        new_data: DataFrame,
+        odw_id_col: str,
+        local_plans_id_col: str,
     ):
         if not existing_data:
             return new_data.withColumn(odw_id_col, F.monotonically_increasing_id())
@@ -421,7 +425,9 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
         new_data_enriched = new_data.withColumn(freshness_col, F.lit(False))
         # Need to sync the schemas - TODO
         # Combine the data
-        combined_data = active_existing_data.unionByName(new_data_enriched)
+        combined_data = active_existing_data.unionByName(
+            new_data_enriched, allowMissingColumns=True
+        )
         # Set the odw primary key column for the new records
         combined_data = combined_data.withColumn(
             odw_id_col,
@@ -431,16 +437,44 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
         )
         # Select only the active records - these records may need to be updated and marked as inactive
         combined_data = combined_data.filter(F.col("isActive") == "Y")
-        # Deduplicate by relevant fields
         non_admin_cols = set(combined_data.schema.names).difference(admin_cols)
         # combined_data = combined_data.dropDuplicates(list(non_admin_cols))
+        if "casework_fact_key" in combined_data.columns:
+            # Drop all old data rows whose casework_fact_key does not occur in the new data
+            casework_fact_key_counter = Window.partitionBy("casework_fact_key")
+            combined_data = combined_data.withColumn(
+                "_casework_fact_key_count_in_new_data",
+                F.count(F.when(~F.col("isOldData"), 1)).over(casework_fact_key_counter),
+            )
+            # primary_key_counter = Window.partitionBy("casework_fact_key", local_plans_id_col)
+            # combined_data = combined_data.withColumn(
+            #    "_primary_key_occurrences_for_casework_fact_key_in_new_data",
+            #    F.count(F.when(~F.col("isOldData"), 1)).over(primary_key_counter)
+            # )#.drop("_primary_key_occurrences_for_casework_fact_key_in_new_data")
+            # print("combined_data")
+            # combined_data.show()
+            combined_data = combined_data.filter(
+                F.col("_casework_fact_key_count_in_new_data") > 0
+            ).drop("_casework_fact_key_count_in_new_data")
+        else:
+            # Drop all old records that have no new entry updating the value
+            primary_key_counter = Window.partitionBy(local_plans_id_col)
+            combined_data = combined_data.withColumn(
+                "_old_pk_appears_in_new_data",
+                F.count(F.when(~F.col("isOldData"), 1)).over(primary_key_counter),
+            )
+            combined_data = combined_data.filter(
+                F.col("_old_pk_appears_in_new_data") > 0
+            ).drop("_old_pk_appears_in_new_data")
+        # Deduplicate by relevant fields
         w = Window.partitionBy(*non_admin_cols)
         combined_data = (
             combined_data.withColumn("_count", F.count("*").over(w))
             .filter(F.col("_count") == 1)
             .drop("_count")
         )
-        # The remaining new data replaces the old data - update the metadata cols to reflect this
+        # Drop all old records that have no new entry updating the value
+        # Mark old rows as inactive whenever their primary key appears as a new row
         combined_data = combined_data.withColumns(
             {
                 "isActive": F.when(F.col(freshness_col), F.lit("N")).otherwise(
@@ -510,8 +544,20 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
             "plans_case_inspector": "case_inspector_id",
             "casework_fact": "casework_fact_id",
         }
+        local_plans_id_cols = {
+            "plans_case": "caseId",
+            "plans_contact": "id",
+            "plans_case_contact": "contact_id",
+            "plans_case_lpa": "pinsLpaCode",
+            "plans_case_case_officer": "caseOfficerId",
+            "plans_plan_pause": "pause_id",
+            "plans_gateway3_submission_history": "gateway3_submission_id",
+            "plans_case_inspector": "inspector_id",
+            "casework_fact": "casework_fact_key",
+        }
         for table_name in self.HARMONISED_TABLES:
             odw_id_col = table_odw_id_cols.get(table_name)
+            lp_id_col = local_plans_id_cols.get(table_name)
             if f"harmonised_{table_name}" not in source_data:
                 raise RuntimeError(
                     f"The data read by load_data does not have a 'harmonised_{table_name}' entry. Available data is {list(source_data.keys())}"
@@ -523,7 +569,7 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
                     f"Attempted to run _add_new_records_to_harmonised_table but the new harmonised records were missing for '{table_name}'"
                 )
             harmonised_tables[table_name] = self._add_new_records_to_harmonised_table(
-                existing_harmonised_data, new_harmonised_data, odw_id_col
+                existing_harmonised_data, new_harmonised_data, odw_id_col, lp_id_col
             )
         # Need to map id to caseId
         data_to_write = {

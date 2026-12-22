@@ -21,6 +21,7 @@ from odw.test.util.session_util import PytestSparkSessionUtil
 from odw.test.util.test_case import SparkTestCase
 from datetime import datetime
 from odw.test.util.assertion import assert_dataframes_equal
+import json
 
 
 def generate_standardised_schema():
@@ -1568,20 +1569,20 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     endDate=None,
                     casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
                 ),  # Updated record for caseId2
-                generate_expected_harmonised_plans_contact_row(
-                    contact_id=4,
-                    id="contact-4",
-                    firstName="Darth",
-                    lastName="Tyranus",
-                    emailAddress="someemail@pins.gov.uk",
-                    phone="",
-                    pinsLpaCode="lpa-3",
-                    startDate=None,
-                    endDate=None,
-                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
-                    isActive="N",
-                    validTo=datetime(2025, 1, 1),
-                ),  # Deleted
+                # generate_expected_harmonised_plans_contact_row(
+                #    contact_id=4,
+                #    id="contact-4",
+                #    firstName="Darth",
+                #    lastName="Tyranus",
+                #    emailAddress="someemail@pins.gov.uk",
+                #    phone="",
+                #    pinsLpaCode="lpa-3",
+                #    startDate=None,
+                #    endDate=None,
+                #    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                #    isActive="N",
+                #    validTo=datetime(2025, 1, 1),
+                # ),  # Cannot detect deletions without needing to cross reference back with case contacts. This would be quite inefficient and potentially unreliable. For contacts, always append - never delete
                 generate_expected_harmonised_plans_contact_row(
                     contact_id=4,
                     id="contact-5",
@@ -1647,19 +1648,19 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                         and x["id"] == "contact-3"
                         and x["validTo"] == datetime(2025, 1, 1)
                     )
-                    or (
-                        x["contact_id"] == 4
-                        and x["id"] == "contact-4"
-                        and x["validTo"] == datetime(2025, 1, 1)
-                    )
+                    # or (
+                    #    x["contact_id"] == 4
+                    #    and x["id"] == "contact-4"
+                    #    and x["validTo"] == datetime(2025, 1, 1)
+                    # ) # contact-4 should not be dropped since we do not mark data that is deleted for contacts
                 ]
             )
-            == 2
+            == 1
         ), (
             f"contact_id should be left unchanged for rows that marked as out of date. \n {actual_ids_df.show(100)}"
         )
-        assert len(set(actual_ids)) == 5, (
-            f"Expected each contact_id to be unique, but there are some duplicates in {actual_ids}"
+        assert len(set(actual_ids)) == 4, (
+            f"Expected each contact_id to be unique, but there are some duplicates in {json.dumps([(x[0], x[1], x[2]) for x in actual_ids], indent=4, default=str)}"
         )
 
     def test__local_plans_case_harmonisation_process__produces_plans_case_lpa_table_when_harmonised_data_already_exists(
@@ -1701,7 +1702,12 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     case_lpa_id=2,
                     casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
                     pinsLpaCode="LPA-2",
-                ),  # A row that already exists but has been modified
+                ),  # A row that already exists but has been dropped by the parent case - this should be marked as inactive
+                generate_expected_harmonised_plans_case_lpa_row(
+                    case_lpa_id=4,
+                    casework_fact_key="EXISTING_CASEWORK_FACT_KEY",
+                    pinsLpaCode="LPA-5",
+                ),  # A row that already exists in harmonised and is not included in the standardised data, so should be dropped from the output
             ],
             schema=generate_expected_harmonised_plans_case_lpa_schema(),
         )
@@ -2596,4 +2602,75 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
         )
         assert len(set(actual_ids)) == 5, (
             f"Expected each gateway3_submission_history_id to be unique, but there are some duplicates in {actual_ids}"
+        )
+
+    def test__add_new_records_to_harmonised_table__syncs_schemas_when_new_column_is_added(
+        self,
+    ):
+        spark = PytestSparkSessionUtil().get_spark_session()
+        existing_harmonised_data = spark.createDataFrame(
+            [
+                (1, 1, 2, 3, "Y", None),  # Should be dropped from the final output
+                (2, 4, 5, 6, "Y", None),  # Should be marked as isActive = False
+                (3, 7, 8, 9, "Y", None),  # Should be dropped from the final output
+            ],
+            StructType(
+                [
+                    StructField("idCol", LongType(), False),
+                    StructField("a", IntegerType(), False),
+                    StructField("b", IntegerType(), False),
+                    StructField("c", IntegerType(), False),
+                    StructField("isActive", StringType(), False),
+                    StructField("validTo", TimestampType(), True),
+                ]
+            ),
+        )
+        new_harmonised_data = spark.createDataFrame(
+            [
+                (2, 4, 5, 6, 18, "Y", None),  # Modified
+                (4, 10, 11, 12, 13, "Y", None),
+                (5, 14, 15, 16, 17, "Y", None),
+            ],
+            StructType(
+                [
+                    StructField("idCol", LongType(), False),
+                    StructField("a", IntegerType(), False),
+                    StructField("b", IntegerType(), False),
+                    StructField("c", IntegerType(), False),
+                    StructField("d", IntegerType(), True),
+                    StructField("isActive", StringType(), False),
+                    StructField("validTo", TimestampType(), True),
+                ]
+            ),
+        )
+        expected_synced_data = spark.createDataFrame(
+            [
+                (2, 4, 5, 6, None, "N", MOCK_TIMESTAMP),  # Modified row original value
+                (2, 4, 5, 6, 18, "Y", None),  # Modified row new value
+                (4, 10, 11, 12, 13, "Y", None),  # A new row
+                (5, 14, 15, 16, 17, "Y", None),  # A new row
+            ],
+            StructType(
+                [
+                    StructField("idCol", LongType(), False),
+                    StructField("a", IntegerType(), False),
+                    StructField("b", IntegerType(), False),
+                    StructField("c", IntegerType(), False),
+                    StructField("d", IntegerType(), True),
+                    StructField("isActive", StringType(), False),
+                    StructField("validTo", TimestampType(), True),
+                ]
+            ),
+        )
+        uncomparable_cols = ("idCol",)
+        inst = LocalPlansCaseHarmonisationProcess(spark)
+        with mock.patch.object(
+            F, "current_timestamp", return_value=F.lit(MOCK_TIMESTAMP)
+        ):
+            actual_synced_data = inst._add_new_records_to_harmonised_table(
+                existing_harmonised_data, new_harmonised_data, "idCol", "a"
+            )
+        assert_dataframes_equal(
+            expected_synced_data.drop(*uncomparable_cols),
+            actual_synced_data.drop(*uncomparable_cols),
         )
