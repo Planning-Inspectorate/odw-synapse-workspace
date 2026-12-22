@@ -23,6 +23,7 @@ from datetime import datetime
 from typing import Any, Dict, Iterable, Type, Set, List
 from collections.abc import Callable
 from functools import reduce
+from odw.core.util.util import Util
 
 
 class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
@@ -456,16 +457,6 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
             combined_data = combined_data.filter(
                 F.col("_casework_fact_key_count_in_new_data") > 0
             ).drop("_casework_fact_key_count_in_new_data")
-        else:
-            # Drop all old records that have no new entry updating the value
-            primary_key_counter = Window.partitionBy(local_plans_id_col)
-            combined_data = combined_data.withColumn(
-                "_old_pk_appears_in_new_data",
-                F.count(F.when(~F.col("isOldData"), 1)).over(primary_key_counter),
-            )
-            combined_data = combined_data.filter(
-                F.col("_old_pk_appears_in_new_data") > 0
-            ).drop("_old_pk_appears_in_new_data")
         # Deduplicate by relevant fields
         w = Window.partitionBy(*non_admin_cols)
         combined_data = (
@@ -487,6 +478,57 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
         )
         combined_data = combined_data.drop(freshness_col)
         return combined_data
+
+    def _sync_active_contacts_with_case_contacts(
+        self, harmonised_contacts: DataFrame, harmonised_case_contacts: DataFrame
+    ):
+        inactive_case_contacts = harmonised_case_contacts.filter(
+            F.col("isActive") == "N"
+        ).select(
+            F.col("contact_id").alias("contact_id_case"),
+            F.col("isActive").alias("isActive_case"),
+            F.col("validTo").alias("validTo_case"),
+        )
+        inactive_case_contacts = inactive_case_contacts.groupBy("contact_id_case").agg(
+            F.max_by("isActive_case", "validTo_case").alias("isActive_case"),
+            F.max("validTo_case").alias("validTo_case"),
+        )
+        inactive_case_contacts = inactive_case_contacts.dropDuplicates()
+        harmonised_contacts_joined = harmonised_contacts.join(
+            inactive_case_contacts,
+            F.col("contact_id") == F.col("contact_id_case"),
+            how="left",
+        )
+        harmonised_contacts_joined = harmonised_contacts_joined.withColumns(
+            {
+                "isActive": F.when(
+                    F.col("isActive_case").isNotNull(), F.col("isActive_case")
+                ).otherwise(F.col("isActive")),
+                "validTo": F.when(
+                    F.col("validTo_case").isNotNull(), F.col("validTo_case")
+                ).otherwise(F.col("validTo")),
+            }
+        )
+        harmonised_contacts_joined = harmonised_contacts_joined.drop(
+            *inactive_case_contacts.columns
+        )
+        harmonised_contacts_joined = harmonised_contacts_joined.dropDuplicates()
+        count_before = harmonised_contacts.count()
+        count_after = harmonised_contacts_joined.count()
+        if count_before != count_after:
+            # Guard to ensure data corruption. In practice this should never be reached, and if it is ever reached it is due to an issue upstream in the contacts or case_contacts table
+            LoggingUtil().log_info(
+                "Count before calling _sync_active_contacts_with_case_contacts"
+            )
+            Util.display_dataframe(harmonised_contacts)
+            LoggingUtil().log_info(
+                "Coun after calling _sync_active_contacts_with_case_contacts"
+            )
+            Util.display_dataframe(harmonised_contacts_joined)
+            raise RuntimeError(
+                f"When cross referencing the contact data with case contacts, extra contacts were generated. There were {count_before} contacts before syncing, but {count_after} contacts after syncing. Please review"
+            )
+        return harmonised_contacts_joined
 
     def process(self, source_data: dict[str, Any], **kwargs):
         start_exec_time = datetime.now()
@@ -571,6 +613,13 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
             harmonised_tables[table_name] = self._add_new_records_to_harmonised_table(
                 existing_harmonised_data, new_harmonised_data, odw_id_col, lp_id_col
             )
+        # Run an additional pass to ensure contacts with no more active case contacts are set as inactive
+        harmonised_tables["plans_contact"] = (
+            self._sync_active_contacts_with_case_contacts(
+                harmonised_tables["plans_contact"],
+                harmonised_tables["plans_case_contact"],
+            )
+        )
         # Need to map id to caseId
         data_to_write = {
             f"{self.HARMONISED_DB}.{table_name}": {

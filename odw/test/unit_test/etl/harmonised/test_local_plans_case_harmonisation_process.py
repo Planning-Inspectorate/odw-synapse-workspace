@@ -471,7 +471,7 @@ def generate_expected_harmonised_plans_contact_schema():
             StructField("message_id", StringType(), True),
             StructField("validTo", TimestampType(), True),
             StructField("RowID", StringType(), True),
-            StructField("isActive", StringType(), False),
+            StructField("isActive", StringType(), True),
         ]
     )
 
@@ -1539,6 +1539,25 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
             ],
             schema=generate_expected_harmonised_plans_contact_schema(),
         )
+        mock_harmonised_case_contact_data = spark.createDataFrame(
+            [
+                generate_expected_harmonised_plans_case_contact_row(
+                    case_contact_id=1,
+                    contact_id=1,
+                    casework_fact_key="a1ebf43414ba81de3371e314deab1cfd3363a9f7142dfefa301f65b35f392f05",
+                    isActive="Y",
+                    validTo=None,
+                ),
+                generate_expected_harmonised_plans_case_contact_row(
+                    case_contact_id=2,
+                    contact_id=4,
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                    isActive="Y",
+                    validTo=None,
+                ),
+            ],
+            schema=generate_expected_harmonised_plans_case_contact_schema(),
+        )
         uncomparable_cols = ("ingestionDate", "contact_id")
         expected_harmonised_data = spark.createDataFrame(
             [
@@ -1569,20 +1588,20 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     endDate=None,
                     casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
                 ),  # Updated record for caseId2
-                # generate_expected_harmonised_plans_contact_row(
-                #    contact_id=4,
-                #    id="contact-4",
-                #    firstName="Darth",
-                #    lastName="Tyranus",
-                #    emailAddress="someemail@pins.gov.uk",
-                #    phone="",
-                #    pinsLpaCode="lpa-3",
-                #    startDate=None,
-                #    endDate=None,
-                #    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
-                #    isActive="N",
-                #    validTo=datetime(2025, 1, 1),
-                # ),  # Cannot detect deletions without needing to cross reference back with case contacts. This would be quite inefficient and potentially unreliable. For contacts, always append - never delete
+                generate_expected_harmonised_plans_contact_row(
+                    contact_id=4,
+                    id="contact-4",
+                    firstName="Darth",
+                    lastName="Tyranus",
+                    emailAddress="someemail@pins.gov.uk",
+                    phone="",
+                    pinsLpaCode="lpa-3",
+                    startDate=None,
+                    endDate=None,
+                    casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                    isActive="N",
+                    validTo=datetime(2025, 1, 1),
+                ),  # Cannot detect deletions without needing to cross reference back with case contacts. This would be quite inefficient and potentially unreliable. For contacts, always append - never delete
                 generate_expected_harmonised_plans_contact_row(
                     contact_id=4,
                     id="contact-5",
@@ -1619,7 +1638,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     "sb_plans_case": mock_standardised_data,
                     "harmonised_plans_case": None,
                     "harmonised_plans_contact": mock_harmonised_data,
-                    "harmonised_plans_case_contact": None,
+                    "harmonised_plans_case_contact": mock_harmonised_case_contact_data,
                     "harmonised_plans_case_lpa": None,
                     "harmonised_plans_case_inspector": None,
                     "harmonised_plans_case_case_officer": None,
@@ -1648,18 +1667,18 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                         and x["id"] == "contact-3"
                         and x["validTo"] == datetime(2025, 1, 1)
                     )
-                    # or (
-                    #    x["contact_id"] == 4
-                    #    and x["id"] == "contact-4"
-                    #    and x["validTo"] == datetime(2025, 1, 1)
-                    # ) # contact-4 should not be dropped since we do not mark data that is deleted for contacts
+                    or (
+                        x["contact_id"] == 4
+                        and x["id"] == "contact-4"
+                        and x["validTo"] == datetime(2025, 1, 1)
+                    )  # contact-4 should not be dropped since we do not mark data that is deleted for contacts
                 ]
             )
-            == 1
+            == 2
         ), (
             f"contact_id should be left unchanged for rows that marked as out of date. \n {actual_ids_df.show(100)}"
         )
-        assert len(set(actual_ids)) == 4, (
+        assert len(set(actual_ids)) == 5, (
             f"Expected each contact_id to be unique, but there are some duplicates in {json.dumps([(x[0], x[1], x[2]) for x in actual_ids], indent=4, default=str)}"
         )
 
@@ -2610,14 +2629,15 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
         spark = PytestSparkSessionUtil().get_spark_session()
         existing_harmonised_data = spark.createDataFrame(
             [
-                (1, 1, 2, 3, "Y", None),  # Should be dropped from the final output
-                (2, 4, 5, 6, "Y", None),  # Should be marked as isActive = False
-                (3, 7, 8, 9, "Y", None),  # Should be dropped from the final output
+                (1, 1, "A", 2, 3, "Y", None),  # Should be dropped from the final output
+                (2, 4, "B", 5, 6, "Y", None),  # Should be marked as isActive = False
+                (3, 7, "C", 8, 9, "Y", None),  # Should be dropped from the final output
             ],
             StructType(
                 [
                     StructField("idCol", LongType(), False),
                     StructField("a", IntegerType(), False),
+                    StructField("casework_fact_key", StringType(), False),
                     StructField("b", IntegerType(), False),
                     StructField("c", IntegerType(), False),
                     StructField("isActive", StringType(), False),
@@ -2627,14 +2647,15 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
         )
         new_harmonised_data = spark.createDataFrame(
             [
-                (2, 4, 5, 6, 18, "Y", None),  # Modified
-                (4, 10, 11, 12, 13, "Y", None),
-                (5, 14, 15, 16, 17, "Y", None),
+                (2, 4, "B", 5, 6, 18, "Y", None),  # Modified
+                (4, 10, "D", 11, 12, 13, "Y", None),
+                (5, 14, "E", 15, 16, 17, "Y", None),
             ],
             StructType(
                 [
                     StructField("idCol", LongType(), False),
                     StructField("a", IntegerType(), False),
+                    StructField("casework_fact_key", StringType(), False),
                     StructField("b", IntegerType(), False),
                     StructField("c", IntegerType(), False),
                     StructField("d", IntegerType(), True),
@@ -2645,15 +2666,25 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
         )
         expected_synced_data = spark.createDataFrame(
             [
-                (2, 4, 5, 6, None, "N", MOCK_TIMESTAMP),  # Modified row original value
-                (2, 4, 5, 6, 18, "Y", None),  # Modified row new value
-                (4, 10, 11, 12, 13, "Y", None),  # A new row
-                (5, 14, 15, 16, 17, "Y", None),  # A new row
+                (
+                    2,
+                    4,
+                    "B",
+                    5,
+                    6,
+                    None,
+                    "N",
+                    MOCK_TIMESTAMP,
+                ),  # Modified row original value
+                (2, 4, "B", 5, 6, 18, "Y", None),  # Modified row new value
+                (4, 10, "D", 11, 12, 13, "Y", None),  # A new row
+                (5, 14, "E", 15, 16, 17, "Y", None),  # A new row
             ],
             StructType(
                 [
                     StructField("idCol", LongType(), False),
                     StructField("a", IntegerType(), False),
+                    StructField("casework_fact_key", StringType(), False),
                     StructField("b", IntegerType(), False),
                     StructField("c", IntegerType(), False),
                     StructField("d", IntegerType(), True),
