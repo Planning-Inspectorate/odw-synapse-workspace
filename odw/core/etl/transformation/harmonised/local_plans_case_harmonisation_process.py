@@ -20,7 +20,7 @@ from pyspark.sql.types import (
     TimestampType,
 )
 from datetime import datetime
-from typing import Any, Dict, Iterable, Type, Set, List
+from typing import Any, Dict, Iterable
 from collections.abc import Callable
 from functools import reduce
 from odw.core.util.util import Util
@@ -41,6 +41,7 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
         "plans_plan_pause",
         "casework_fact",
     )
+    _TABLE_PREFIX = ""  # This exists solely to allow integration tests to patch where data is read from/written to, to allow parallel test execution
 
     @classmethod
     def get_name(cls) -> str:
@@ -51,7 +52,7 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
             return SynapseTableDataIO().read(
                 spark=self.spark,
                 database_name=self.HARMONISED_DB,
-                table_name=table_name,
+                table_name=f"{self._TABLE_PREFIX}{table_name}",
                 file_format="delta",
             )
         except AnalysisException:
@@ -87,7 +88,7 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
             standardised_data = SynapseTableDataIO().read(
                 spark=self.spark,
                 database_name=self.STANDARDISED_DB,
-                table_name=self.STANDARDISED_TABLE,
+                table_name=f"{self._TABLE_PREFIX}{self.STANDARDISED_TABLE}",
                 file_format="delta",
             )
         except AnalysisException:
@@ -634,10 +635,10 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
                 "data": new_data,
                 "storage_kind": "ADLSG2-Delta",
                 "database_name": "odw_harmonised_db",
-                "table_name": table_name,
+                "table_name": f"{self._TABLE_PREFIX}{table_name}",
                 "storage_endpoint": Util.get_storage_account(),
                 "container_name": "odw-harmonised",
-                "blob_path": table_name,
+                "blob_path": f"{self._TABLE_PREFIX}{table_name}",
                 "merge_keys": [table_odw_id_cols.get(table_name)],
                 "update_key_col": "_delta_update_indicator",
                 "columns_to_update": [

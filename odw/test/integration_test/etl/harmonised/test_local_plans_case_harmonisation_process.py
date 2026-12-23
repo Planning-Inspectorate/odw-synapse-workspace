@@ -179,10 +179,10 @@ class TestLocalPlansHarmonisationProcess(ETLTestCase):
         self.write_existing_table(
             spark,
             standardised_plans_case,
-            standardised_plans_case_table_name,
+            f"{test_case}_{standardised_plans_case_table_name}",
             "odw_standardised_db",
             "odw-standardised",
-            standardised_plans_case_table_name,
+            f"{test_case}_{standardised_plans_case_table_name}",
             "overwrite",
         )
         expected_harmonised_plans_case = spark.createDataFrame(
@@ -536,8 +536,13 @@ class TestLocalPlansHarmonisationProcess(ETLTestCase):
         }
         column_sorter = Window.orderBy(F.lit(1))
         deterministic_id = (F.row_number().over(column_sorter) - 1).cast("long")
-        with mock.patch.object(
-            F, "monotonically_increasing_id", return_value=deterministic_id
+        with (
+            mock.patch.object(
+                F, "monotonically_increasing_id", return_value=deterministic_id
+            ),
+            mock.patch.object(
+                LocalPlansCaseHarmonisationProcess, "_TABLE_PREFIX", f"{test_case}_"
+            ),
         ):
             inst = LocalPlansCaseHarmonisationProcess(spark)
             result = inst.run(
@@ -547,7 +552,7 @@ class TestLocalPlansHarmonisationProcess(ETLTestCase):
             )
             assert_etl_result_successful(result)
             actual_table_data = {
-                table_name: spark.table(f"odw_harmonised_db.{table_name}")
+                table_name: spark.table(f"odw_harmonised_db.{test_case}_{table_name}")
                 for table_name in tables_to_check.keys()
             }
             for table_to_check, expected_harmonised_data in tables_to_check.items():
