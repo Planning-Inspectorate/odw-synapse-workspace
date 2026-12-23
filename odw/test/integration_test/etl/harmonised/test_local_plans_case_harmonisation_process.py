@@ -556,10 +556,6 @@ class TestLocalPlansHarmonisationProcess(ETLTestCase):
                 for table_name in tables_to_check.keys()
             }
             for table_to_check, expected_harmonised_data in tables_to_check.items():
-                # print(f"contents for table '{table_to_check}'")
-                # data = actual_table_data.get(table_to_check).collect()
-                # for row in data:
-                #    print(row.asDict())
                 self.compare_harmonised_data(
                     table_to_check,
                     expected_harmonised_data,
@@ -567,9 +563,9 @@ class TestLocalPlansHarmonisationProcess(ETLTestCase):
                 )
 
     def test__local_plans_harmonisation_process__run__with_existing_data(self):
-        return
         spark = PytestSparkSessionUtil().get_spark_session()
         test_case = "t_lpchp_r_wed"
+        # Create standardised data
         standardised_plans_case = spark.createDataFrame(
             [
                 generate_standardised_row(
@@ -666,7 +662,79 @@ class TestLocalPlansHarmonisationProcess(ETLTestCase):
                             "submittedDate": None,
                         },
                     ],
-                )
+                ),  # An old row that has already been ingested
+                generate_standardised_row(
+                    id="case-2",
+                    caseReference="PLAN-2",
+                    planTitle="title 2",
+                    planType="local_plans",
+                    planBand=None,
+                    caseOfficerId=["officer-1"],
+                    lpaId=["lpa-2"],
+                    lpaContact=[
+                        {
+                            "id": "0c894759-85aa-4529-bb98-ae4d8eb0e6b7",
+                            "firstName": "firstNameA",
+                            "lastName": "lastNameA",
+                            "emailAddress": "someemail@pins.gov.uk",
+                            "phone": "",
+                            "pinsLpaCode": "lpa-1",
+                            "startDate": None,
+                            "endDate": None,
+                        },
+                        {
+                            "id": "contact2",
+                            "firstName": "firstNameB",
+                            "lastName": "lastNameB",
+                            "emailAddress": "someemail@pins.gov.uk",
+                            "phone": "",
+                            "pinsLpaCode": "lpa-2",
+                            "startDate": None,
+                            "endDate": None,
+                        },
+                    ],
+                    createdDate="2026-12-04T12:48:14.665Z",
+                    gateway2AssessorId=[
+                        {
+                            "entraId": "assessor2",
+                            "appointmentDate": datetime(2026, 1, 5).isoformat(),
+                            "endDate": datetime(2026, 1, 6).isoformat(),
+                        }
+                    ],
+                    gateway3AssessorId=[
+                        {
+                            "entraId": "assessor3",
+                            "appointmentDate": datetime(2026, 1, 3).isoformat(),
+                            "endDate": datetime(2026, 1, 4).isoformat(),
+                        }
+                    ],
+                    examiningInspectorId=[],
+                    qaInspectorId=[],
+                    planPauses=[
+                        {
+                            "id": 2,
+                            "planPauseStartDate": datetime(
+                                2026, 12, 4, 12, 48, 14, 665000
+                            ).isoformat(),
+                            "planPauseEndDate": datetime(
+                                2026, 12, 4, 12, 48, 14, 665000
+                            ).isoformat(),
+                        }
+                    ],
+                    message_id="serviceBusMessage2",
+                    gateway3Submissions=[
+                        {
+                            "id": "submission4",
+                            "decision": "Proceed to examination",
+                            "completionDate": datetime(
+                                2026, 12, 3, 12, 48, 14, 665000
+                            ).isoformat(),
+                            "submittedDate": datetime(
+                                2026, 12, 4, 12, 48, 14, 665000
+                            ).isoformat(),
+                        }
+                    ],
+                ),
             ],
             schema=generate_standardised_schema(),
         )
@@ -674,75 +742,942 @@ class TestLocalPlansHarmonisationProcess(ETLTestCase):
         self.write_existing_table(
             spark,
             standardised_plans_case,
-            standardised_plans_case_table_name,
+            f"{test_case}_{standardised_plans_case_table_name}",
             "odw_standardised_db",
             "odw-standardised",
-            standardised_plans_case_table_name,
+            f"{test_case}_{standardised_plans_case_table_name}",
             "overwrite",
         )
+        # Create existing harmonised data
+        existing_harmonised_plans_case = spark.createDataFrame(
+            [
+                generate_expected_harmonised_plans_case_row(
+                    **{
+                        "plans_case_id": 0,
+                        "caseId": "case-1",
+                        "caseReference": "PLAN-1",
+                        "planTitle": "title 1",
+                        "planType": "local_plans",
+                        "planBand": None,
+                        "intentionToCommenceDate": None,
+                        "expectedSubmissionForExaminationDate": None,
+                        "expectedPublicationDate": None,
+                        "createdDate": datetime(2026, 12, 4, 12, 48, 14, 665000),
+                        "updatedDate": None,
+                        "deletedDate": None,
+                        "gateway1ExpectedDate": None,
+                        "gateway1ActualDate": None,
+                        "slaSentDate": None,
+                        "slaReceivedDate": None,
+                        "dsaCurrentAndValid": None,
+                        "gateway2ExpectedDate": None,
+                        "gateway2ActualDate": None,
+                        "gateway2ReportIssuedDate": None,
+                        "reportPublishedByLpaDate": None,
+                        "workshopDocumentUploadedDate": None,
+                        "gateway3ExpectedDate": None,
+                        "gateway3ActualDate": None,
+                        "completionDate": None,
+                        "actualSubmissionForExaminationDate": None,
+                        "examinationWebsite": None,
+                        "letterSentToMHCLGDate": None,
+                        "letterIssueDate": None,
+                        "qaDate": None,
+                        "reportSentToPanelDate": None,
+                        "panelResponseToInspectorDate": None,
+                        "factCheckDateReceivedFromInspector": None,
+                        "factCheckDueDate": None,
+                        "factCheckActualDate": None,
+                        "factCheckReceivedBackFromLPADate": None,
+                        "finalReportIssueDate": None,
+                        "withdrawnDate": None,
+                        "examinationOutcome": None,
+                        "examinationOutcomeDate": None,
+                        "adoptionDate": None,
+                        "approvedForCilDate": None,
+                        "message_id": "serviceBusMessage1",
+                        "ODTSourceSystem": "plans",
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 10, 23, 49, 727783),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                        "casework_fact_key": "e57bc0f0bb9c1d7201c4d79de6324b5f0d18e1054066eb033ce22f1fed283f6b",
+                    }
+                )
+            ],
+            schema=generate_expected_harmonised_plans_case_schema(
+                include_delta_update_indicator=False
+            ),
+        )
+        existing_harmonised_plans_contact = spark.createDataFrame(
+            [
+                generate_expected_harmonised_plans_contact_row(
+                    **{
+                        "contact_id": 0,
+                        "id": "0c894759-85aa-4529-bb98-ae4d8eb0e6b7",
+                        "contactRole": "lpa_contact",
+                        "firstName": "firstNameA",
+                        "lastName": "lastNameA",
+                        "emailAddress": "someemail@pins.gov.uk",
+                        "phone": "",
+                        "pinsLpaCode": "lpa-1",
+                        "startDate": None,
+                        "endDate": None,
+                        "message_id": "serviceBusMessage1",
+                        "ODTSourceSystem": "plans",
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 10, 23, 44, 630127),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                    }
+                )
+            ],
+            schema=generate_expected_harmonised_plans_contact_schema(
+                include_delta_update_indicator=False
+            ),
+        )
+        existing_harmonised_plans_case_contact = spark.createDataFrame(
+            [
+                generate_expected_harmonised_plans_case_contact_row(
+                    **{
+                        "contact_id": 0,
+                        "message_id": "serviceBusMessage1",
+                        "ODTSourceSystem": "plans",
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 10, 23, 39, 198831),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                        "casework_fact_key": "e57bc0f0bb9c1d7201c4d79de6324b5f0d18e1054066eb033ce22f1fed283f6b",
+                        "case_contact_id": 0,
+                    }
+                )
+            ],
+            schema=generate_expected_harmonised_plans_case_contact_schema(
+                include_delta_update_indicator=False
+            ),
+        )
+        existing_harmonised_plans_case_case_officer = spark.createDataFrame(
+            [
+                generate_expected_harmonised_plans_case_case_officer_row(
+                    **{
+                        "caseOfficerId": "officer-1",
+                        "message_id": "serviceBusMessage1",
+                        "case_case_officer_id": 0,
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 10, 23, 52, 293080),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                        "casework_fact_key": "e57bc0f0bb9c1d7201c4d79de6324b5f0d18e1054066eb033ce22f1fed283f6b",
+                    }
+                )
+            ],
+            schema=generate_expected_harmonised_plans_case_case_officer_schema(
+                include_delta_update_indicator=False
+            ),
+        )
+        existing_harmonised_plans_case_inspector = spark.createDataFrame(
+            [
+                generate_expected_harmonised_plans_case_inspector_row(
+                    **{
+                        "inspector_id": "assessor3",
+                        "appointmentDate": datetime(2026, 1, 3, 0, 0),
+                        "endDate": datetime(2026, 1, 4, 0, 0),
+                        "inspector_role": "Gateway 3 assessor",
+                        "message_id": "serviceBusMessage1",
+                        "case_inspector_id": 3,
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 10, 23, 54, 765087),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                        "casework_fact_key": "e57bc0f0bb9c1d7201c4d79de6324b5f0d18e1054066eb033ce22f1fed283f6b",
+                    }
+                ),
+                generate_expected_harmonised_plans_case_inspector_row(
+                    **{
+                        "inspector_id": "assessor2",
+                        "appointmentDate": datetime(2026, 1, 2, 0, 0),
+                        "endDate": datetime(2026, 2, 1, 0, 0),
+                        "inspector_role": "Gateway 2 assessor",
+                        "message_id": "serviceBusMessage1",
+                        "case_inspector_id": 4,
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 10, 23, 54, 765087),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                        "casework_fact_key": "e57bc0f0bb9c1d7201c4d79de6324b5f0d18e1054066eb033ce22f1fed283f6b",
+                    }
+                ),
+                generate_expected_harmonised_plans_case_inspector_row(
+                    **{
+                        "inspector_id": "assessor4",
+                        "appointmentDate": datetime(2026, 1, 5, 0, 0),
+                        "endDate": datetime(2026, 2, 4, 0, 0),
+                        "inspector_role": "Examining inspector",
+                        "message_id": "serviceBusMessage1",
+                        "case_inspector_id": 1,
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 10, 23, 54, 765087),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                        "casework_fact_key": "e57bc0f0bb9c1d7201c4d79de6324b5f0d18e1054066eb033ce22f1fed283f6b",
+                    }
+                ),
+                generate_expected_harmonised_plans_case_inspector_row(
+                    **{
+                        "inspector_id": "assessor1",
+                        "appointmentDate": datetime(2026, 1, 1, 0, 0),
+                        "endDate": datetime(2026, 1, 3, 0, 0),
+                        "inspector_role": "Gateway 2 assessor",
+                        "message_id": "serviceBusMessage1",
+                        "case_inspector_id": 0,
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 10, 23, 54, 765087),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                        "casework_fact_key": "e57bc0f0bb9c1d7201c4d79de6324b5f0d18e1054066eb033ce22f1fed283f6b",
+                    }
+                ),
+                generate_expected_harmonised_plans_case_inspector_row(
+                    **{
+                        "inspector_id": "assessor5",
+                        "appointmentDate": datetime(2026, 1, 6, 0, 0),
+                        "endDate": datetime(2026, 6, 2, 0, 0),
+                        "inspector_role": "QA inspector",
+                        "message_id": "serviceBusMessage1",
+                        "case_inspector_id": 2,
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 10, 23, 54, 765087),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                        "casework_fact_key": "e57bc0f0bb9c1d7201c4d79de6324b5f0d18e1054066eb033ce22f1fed283f6b",
+                    }
+                ),
+            ],
+            schema=generate_expected_harmonised_plans_case_inspector_schema(
+                include_delta_update_indicator=False
+            ),
+        )
+        existing_harmonised_plans_case_lpa = spark.createDataFrame(
+            [
+                generate_expected_harmonised_plans_case_lpa_row(
+                    **{
+                        "pinsLpaCode": "lpa-1",
+                        "case_lpa_id": 0,
+                        "message_id": "serviceBusMessage1",
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 10, 23, 47, 21611),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                        "casework_fact_key": "e57bc0f0bb9c1d7201c4d79de6324b5f0d18e1054066eb033ce22f1fed283f6b",
+                    }
+                )
+            ],
+            schema=generate_expected_harmonised_plans_case_lpa_schema(
+                include_delta_update_indicator=False
+            ),
+        )
+        existing_harmonised_plans_case_pause = spark.createDataFrame(
+            [
+                generate_expected_harmonised_plans_plan_pause_row(
+                    **{
+                        "plan_pause_id": 0,
+                        "pause_id": "1",
+                        "planPauseStartDate": datetime(2026, 12, 4, 12, 48, 14, 665000),
+                        "planPauseEndDate": datetime(2026, 12, 4, 12, 48, 14, 665000),
+                        "message_id": "serviceBusMessage1",
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 10, 23, 58, 93032),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                        "casework_fact_key": "e57bc0f0bb9c1d7201c4d79de6324b5f0d18e1054066eb033ce22f1fed283f6b",
+                    }
+                )
+            ],
+            schema=generate_expected_harmonised_plans_plan_pause_schema(
+                include_delta_update_indicator=False
+            ),
+        )
+        existing_harmonised_plans_case_gw3_submission = spark.createDataFrame(
+            [
+                generate_expected_harmonised_plans_gateway3_submission_history_row(
+                    **{
+                        "gateway3_submission_history_id": 0,
+                        "gateway3_submission_id": "submission1",
+                        "decision": "Resubmission required",
+                        "completionDate": datetime(2026, 12, 3, 12, 48, 14, 665000),
+                        "submittedDate": datetime(2026, 12, 4, 12, 48, 14, 665000),
+                        "message_id": "serviceBusMessage1",
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 10, 23, 42, 63292),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                        "casework_fact_key": "e57bc0f0bb9c1d7201c4d79de6324b5f0d18e1054066eb033ce22f1fed283f6b",
+                    }
+                ),
+                generate_expected_harmonised_plans_gateway3_submission_history_row(
+                    **{
+                        "gateway3_submission_history_id": 1,
+                        "gateway3_submission_id": "submission2",
+                        "decision": "Resubmission required",
+                        "completionDate": datetime(2026, 12, 5, 12, 48, 14, 665000),
+                        "submittedDate": datetime(2026, 12, 6, 12, 48, 14, 665000),
+                        "message_id": "serviceBusMessage1",
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 10, 23, 42, 63292),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                        "casework_fact_key": "e57bc0f0bb9c1d7201c4d79de6324b5f0d18e1054066eb033ce22f1fed283f6b",
+                    }
+                ),
+                generate_expected_harmonised_plans_gateway3_submission_history_row(
+                    **{
+                        "gateway3_submission_history_id": 2,
+                        "gateway3_submission_id": "submission3",
+                        "decision": "Resubmission required",
+                        "completionDate": None,
+                        "submittedDate": None,
+                        "message_id": "serviceBusMessage1",
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 10, 23, 42, 63292),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                        "casework_fact_key": "e57bc0f0bb9c1d7201c4d79de6324b5f0d18e1054066eb033ce22f1fed283f6b",
+                    }
+                ),
+            ],
+            schema=generate_expected_harmonised_plans_gateway3_submission_history_schema(
+                include_delta_update_indicator=False
+            ),
+        )
+        existing_harmonised_plans_casework_fact = spark.createDataFrame(
+            [
+                generate_expected_harmonised_casework_fact_row(
+                    **{
+                        "casework_fact_id": 0,
+                        "casework_fact_key": "e57bc0f0bb9c1d7201c4d79de6324b5f0d18e1054066eb033ce22f1fed283f6b",
+                        "sourceUid": "case-1",
+                        "reference": "PLAN-1",
+                        "caseworkType": "local-plan",
+                        "createdDate": datetime(2026, 12, 4, 12, 48, 14, 665000),
+                        "status": None,
+                        "message_id": "serviceBusMessage1",
+                        "ODTSourceSystem": "plans",
+                        "ingestionDate": datetime(2026, 12, 23, 10, 24, 0, 431301),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                    }
+                )
+            ],
+            schema=generate_expected_harmonised_casework_fact_schema(
+                include_delta_update_indicator=False
+            ),
+        )
+        existing_harmonised_data: Dict[str, DataFrame] = {
+            "plans_case_contact": existing_harmonised_plans_case_contact,
+            "plans_gateway3_submission_history": existing_harmonised_plans_case_gw3_submission,
+            "plans_contact": existing_harmonised_plans_contact,
+            "plans_case_lpa": existing_harmonised_plans_case_lpa,
+            "plans_case": existing_harmonised_plans_case,
+            "plans_case_case_officer": existing_harmonised_plans_case_case_officer,
+            "plans_case_inspector": existing_harmonised_plans_case_inspector,
+            "plans_plan_pause": existing_harmonised_plans_case_pause,
+            "casework_fact": existing_harmonised_plans_casework_fact,
+        }
+        for table_name, harmonised_data in existing_harmonised_data.items():
+            self.write_existing_table(
+                spark,
+                harmonised_data,
+                f"{test_case}_{table_name}",
+                "odw_standardised_db",
+                "odw-standardised",
+                f"{test_case}_{table_name}",
+                "overwrite",
+            )
+        # Define the expected data after harmonisation
         expected_harmonised_plans_case = spark.createDataFrame(
-            [generate_expected_harmonised_plans_case_row()],
+            [
+                generate_expected_harmonised_plans_case_row(
+                    **{
+                        "plans_case_id": 0,
+                        "caseId": "case-1",
+                        "caseReference": "PLAN-1",
+                        "planTitle": "title 1",
+                        "planType": "local_plans",
+                        "planBand": None,
+                        "intentionToCommenceDate": None,
+                        "expectedSubmissionForExaminationDate": None,
+                        "expectedPublicationDate": None,
+                        "createdDate": datetime(2026, 12, 4, 12, 48, 14, 665000),
+                        "updatedDate": None,
+                        "deletedDate": None,
+                        "gateway1ExpectedDate": None,
+                        "gateway1ActualDate": None,
+                        "slaSentDate": None,
+                        "slaReceivedDate": None,
+                        "dsaCurrentAndValid": None,
+                        "gateway2ExpectedDate": None,
+                        "gateway2ActualDate": None,
+                        "gateway2ReportIssuedDate": None,
+                        "reportPublishedByLpaDate": None,
+                        "workshopDocumentUploadedDate": None,
+                        "gateway3ExpectedDate": None,
+                        "gateway3ActualDate": None,
+                        "completionDate": None,
+                        "actualSubmissionForExaminationDate": None,
+                        "examinationWebsite": None,
+                        "letterSentToMHCLGDate": None,
+                        "letterIssueDate": None,
+                        "qaDate": None,
+                        "reportSentToPanelDate": None,
+                        "panelResponseToInspectorDate": None,
+                        "factCheckDateReceivedFromInspector": None,
+                        "factCheckDueDate": None,
+                        "factCheckActualDate": None,
+                        "factCheckReceivedBackFromLPADate": None,
+                        "finalReportIssueDate": None,
+                        "withdrawnDate": None,
+                        "examinationOutcome": None,
+                        "examinationOutcomeDate": None,
+                        "adoptionDate": None,
+                        "approvedForCilDate": None,
+                        "message_id": "serviceBusMessage1",
+                        "ODTSourceSystem": "plans",
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 12, 4, 36, 281430),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                        "casework_fact_key": "e57bc0f0bb9c1d7201c4d79de6324b5f0d18e1054066eb033ce22f1fed283f6b",
+                    }
+                ),
+                generate_expected_harmonised_plans_case_row(
+                    **{
+                        "plans_case_id": 1,
+                        "caseId": "case-2",
+                        "caseReference": "PLAN-2",
+                        "planTitle": "title 2",
+                        "planType": "local_plans",
+                        "planBand": None,
+                        "intentionToCommenceDate": None,
+                        "expectedSubmissionForExaminationDate": None,
+                        "expectedPublicationDate": None,
+                        "createdDate": datetime(2026, 12, 4, 12, 48, 14, 665000),
+                        "updatedDate": None,
+                        "deletedDate": None,
+                        "gateway1ExpectedDate": None,
+                        "gateway1ActualDate": None,
+                        "slaSentDate": None,
+                        "slaReceivedDate": None,
+                        "dsaCurrentAndValid": None,
+                        "gateway2ExpectedDate": None,
+                        "gateway2ActualDate": None,
+                        "gateway2ReportIssuedDate": None,
+                        "reportPublishedByLpaDate": None,
+                        "workshopDocumentUploadedDate": None,
+                        "gateway3ExpectedDate": None,
+                        "gateway3ActualDate": None,
+                        "completionDate": None,
+                        "actualSubmissionForExaminationDate": None,
+                        "examinationWebsite": None,
+                        "letterSentToMHCLGDate": None,
+                        "letterIssueDate": None,
+                        "qaDate": None,
+                        "reportSentToPanelDate": None,
+                        "panelResponseToInspectorDate": None,
+                        "factCheckDateReceivedFromInspector": None,
+                        "factCheckDueDate": None,
+                        "factCheckActualDate": None,
+                        "factCheckReceivedBackFromLPADate": None,
+                        "finalReportIssueDate": None,
+                        "withdrawnDate": None,
+                        "examinationOutcome": None,
+                        "examinationOutcomeDate": None,
+                        "adoptionDate": None,
+                        "approvedForCilDate": None,
+                        "message_id": "serviceBusMessage2",
+                        "ODTSourceSystem": "plans",
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 12, 4, 36, 281430),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                        "casework_fact_key": "0fc057c2825c34e85d35118580eaa4867061e3f1e0295e3bcc3c6542296bad03",
+                    }
+                ),
+            ],
             schema=generate_expected_harmonised_plans_case_schema(
                 include_delta_update_indicator=False
             ),
         )
         expected_harmonised_plans_contact = spark.createDataFrame(
-            [generate_expected_harmonised_plans_contact_row()],
+            [
+                generate_expected_harmonised_plans_contact_row(
+                    **{
+                        "contact_id": 0,
+                        "id": "0c894759-85aa-4529-bb98-ae4d8eb0e6b7",
+                        "contactRole": "lpa_contact",
+                        "firstName": "firstNameA",
+                        "lastName": "lastNameA",
+                        "emailAddress": "someemail@pins.gov.uk",
+                        "phone": "",
+                        "pinsLpaCode": "lpa-1",
+                        "startDate": None,
+                        "endDate": None,
+                        "message_id": "serviceBusMessage1",
+                        "ODTSourceSystem": "plans",
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 12, 4, 31, 95610),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                    }
+                ),
+                generate_expected_harmonised_plans_contact_row(
+                    **{
+                        "contact_id": 1,
+                        "id": "0c894759-85aa-4529-bb98-ae4d8eb0e6b7",
+                        "contactRole": "lpa_contact",
+                        "firstName": "firstNameA",
+                        "lastName": "lastNameA",
+                        "emailAddress": "someemail@pins.gov.uk",
+                        "phone": "",
+                        "pinsLpaCode": "lpa-1",
+                        "startDate": None,
+                        "endDate": None,
+                        "message_id": "serviceBusMessage2",
+                        "ODTSourceSystem": "plans",
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 12, 4, 31, 95610),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                    }
+                ),
+                generate_expected_harmonised_plans_contact_row(
+                    **{
+                        "contact_id": 2,
+                        "id": "contact2",
+                        "contactRole": "lpa_contact",
+                        "firstName": "firstNameB",
+                        "lastName": "lastNameB",
+                        "emailAddress": "someemail@pins.gov.uk",
+                        "phone": "",
+                        "pinsLpaCode": "lpa-2",
+                        "startDate": None,
+                        "endDate": None,
+                        "message_id": "serviceBusMessage2",
+                        "ODTSourceSystem": "plans",
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 12, 4, 31, 95610),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                    }
+                ),
+            ],
             schema=generate_expected_harmonised_plans_contact_schema(
                 include_delta_update_indicator=False
             ),
         )
         expected_harmonised_plans_case_contact = spark.createDataFrame(
-            [generate_expected_harmonised_plans_case_contact_row()],
+            [
+                generate_expected_harmonised_plans_case_contact_row(
+                    **{
+                        "contact_id": 0,
+                        "message_id": "serviceBusMessage1",
+                        "ODTSourceSystem": "plans",
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 12, 4, 25, 781700),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                        "casework_fact_key": "e57bc0f0bb9c1d7201c4d79de6324b5f0d18e1054066eb033ce22f1fed283f6b",
+                        "case_contact_id": 0,
+                    }
+                ),
+                generate_expected_harmonised_plans_case_contact_row(
+                    **{
+                        "contact_id": 1,
+                        "message_id": "serviceBusMessage2",
+                        "ODTSourceSystem": "plans",
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 12, 4, 25, 781700),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                        "casework_fact_key": "0fc057c2825c34e85d35118580eaa4867061e3f1e0295e3bcc3c6542296bad03",
+                        "case_contact_id": 1,
+                    }
+                ),
+                generate_expected_harmonised_plans_case_contact_row(
+                    **{
+                        "contact_id": 2,
+                        "message_id": "serviceBusMessage2",
+                        "ODTSourceSystem": "plans",
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 12, 4, 25, 781700),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                        "casework_fact_key": "0fc057c2825c34e85d35118580eaa4867061e3f1e0295e3bcc3c6542296bad03",
+                        "case_contact_id": 2,
+                    }
+                ),
+            ],
             schema=generate_expected_harmonised_plans_case_contact_schema(
                 include_delta_update_indicator=False
             ),
         )
         expected_harmonised_plans_case_case_officer = spark.createDataFrame(
-            [generate_expected_harmonised_plans_case_case_officer_row()],
+            [
+                generate_expected_harmonised_plans_case_case_officer_row(
+                    **{
+                        "caseOfficerId": "officer-1",
+                        "message_id": "serviceBusMessage1",
+                        "case_case_officer_id": 0,
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 12, 4, 38, 780117),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                        "casework_fact_key": "e57bc0f0bb9c1d7201c4d79de6324b5f0d18e1054066eb033ce22f1fed283f6b",
+                    }
+                ),
+                generate_expected_harmonised_plans_case_case_officer_row(
+                    **{
+                        "caseOfficerId": "officer-1",
+                        "message_id": "serviceBusMessage2",
+                        "case_case_officer_id": 1,
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 12, 4, 38, 780117),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                        "casework_fact_key": "0fc057c2825c34e85d35118580eaa4867061e3f1e0295e3bcc3c6542296bad03",
+                    }
+                ),
+            ],
             schema=generate_expected_harmonised_plans_case_case_officer_schema(
                 include_delta_update_indicator=False
             ),
         )
         expected_harmonised_plans_case_inspector = spark.createDataFrame(
-            [generate_expected_harmonised_plans_case_inspector_row()],
+            [
+                generate_expected_harmonised_plans_case_inspector_row(
+                    **{
+                        "inspector_id": "assessor1",
+                        "appointmentDate": datetime(2026, 1, 1, 0, 0),
+                        "endDate": datetime(2026, 1, 3, 0, 0),
+                        "inspector_role": "Gateway 2 assessor",
+                        "message_id": "serviceBusMessage1",
+                        "case_inspector_id": 0,
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 12, 4, 41, 378413),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                        "casework_fact_key": "e57bc0f0bb9c1d7201c4d79de6324b5f0d18e1054066eb033ce22f1fed283f6b",
+                    }
+                ),
+                generate_expected_harmonised_plans_case_inspector_row(
+                    **{
+                        "inspector_id": "assessor3",
+                        "appointmentDate": datetime(2026, 1, 3, 0, 0),
+                        "endDate": datetime(2026, 1, 4, 0, 0),
+                        "inspector_role": "Gateway 3 assessor",
+                        "message_id": "serviceBusMessage2",
+                        "case_inspector_id": 1,
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 12, 4, 41, 378413),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                        "casework_fact_key": "0fc057c2825c34e85d35118580eaa4867061e3f1e0295e3bcc3c6542296bad03",
+                    }
+                ),
+                generate_expected_harmonised_plans_case_inspector_row(
+                    **{
+                        "inspector_id": "assessor4",
+                        "appointmentDate": datetime(2026, 1, 5, 0, 0),
+                        "endDate": datetime(2026, 2, 4, 0, 0),
+                        "inspector_role": "Examining inspector",
+                        "message_id": "serviceBusMessage1",
+                        "case_inspector_id": 2,
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 12, 4, 41, 378413),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                        "casework_fact_key": "e57bc0f0bb9c1d7201c4d79de6324b5f0d18e1054066eb033ce22f1fed283f6b",
+                    }
+                ),
+                generate_expected_harmonised_plans_case_inspector_row(
+                    **{
+                        "inspector_id": "assessor2",
+                        "appointmentDate": datetime(2026, 1, 5, 0, 0),
+                        "endDate": datetime(2026, 1, 6, 0, 0),
+                        "inspector_role": "Gateway 2 assessor",
+                        "message_id": "serviceBusMessage2",
+                        "case_inspector_id": 3,
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 12, 4, 41, 378413),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                        "casework_fact_key": "0fc057c2825c34e85d35118580eaa4867061e3f1e0295e3bcc3c6542296bad03",
+                    }
+                ),
+                generate_expected_harmonised_plans_case_inspector_row(
+                    **{
+                        "inspector_id": "assessor5",
+                        "appointmentDate": datetime(2026, 1, 6, 0, 0),
+                        "endDate": datetime(2026, 6, 2, 0, 0),
+                        "inspector_role": "QA inspector",
+                        "message_id": "serviceBusMessage1",
+                        "case_inspector_id": 4,
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 12, 4, 41, 378413),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                        "casework_fact_key": "e57bc0f0bb9c1d7201c4d79de6324b5f0d18e1054066eb033ce22f1fed283f6b",
+                    }
+                ),
+                generate_expected_harmonised_plans_case_inspector_row(
+                    **{
+                        "inspector_id": "assessor3",
+                        "appointmentDate": datetime(2026, 1, 3, 0, 0),
+                        "endDate": datetime(2026, 1, 4, 0, 0),
+                        "inspector_role": "Gateway 3 assessor",
+                        "message_id": "serviceBusMessage1",
+                        "case_inspector_id": 5,
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 12, 4, 41, 378413),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                        "casework_fact_key": "e57bc0f0bb9c1d7201c4d79de6324b5f0d18e1054066eb033ce22f1fed283f6b",
+                    }
+                ),
+                generate_expected_harmonised_plans_case_inspector_row(
+                    **{
+                        "inspector_id": "assessor2",
+                        "appointmentDate": datetime(2026, 1, 2, 0, 0),
+                        "endDate": datetime(2026, 2, 1, 0, 0),
+                        "inspector_role": "Gateway 2 assessor",
+                        "message_id": "serviceBusMessage1",
+                        "case_inspector_id": 6,
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 12, 4, 41, 378413),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                        "casework_fact_key": "e57bc0f0bb9c1d7201c4d79de6324b5f0d18e1054066eb033ce22f1fed283f6b",
+                    }
+                ),
+            ],
             schema=generate_expected_harmonised_plans_case_inspector_schema(
                 include_delta_update_indicator=False
             ),
         )
         expected_harmonised_plans_case_lpa = spark.createDataFrame(
-            [generate_expected_harmonised_plans_case_lpa_row()],
+            [
+                generate_expected_harmonised_plans_case_lpa_row(
+                    **{
+                        "pinsLpaCode": "lpa-1",
+                        "case_lpa_id": 0,
+                        "message_id": "serviceBusMessage1",
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 12, 4, 33, 611541),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                        "casework_fact_key": "e57bc0f0bb9c1d7201c4d79de6324b5f0d18e1054066eb033ce22f1fed283f6b",
+                    }
+                ),
+                generate_expected_harmonised_plans_case_lpa_row(
+                    **{
+                        "pinsLpaCode": "lpa-2",
+                        "case_lpa_id": 1,
+                        "message_id": "serviceBusMessage2",
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 12, 4, 33, 611541),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                        "casework_fact_key": "0fc057c2825c34e85d35118580eaa4867061e3f1e0295e3bcc3c6542296bad03",
+                    }
+                ),
+            ],
             schema=generate_expected_harmonised_plans_case_lpa_schema(
                 include_delta_update_indicator=False
             ),
         )
         expected_harmonised_plans_case_pause = spark.createDataFrame(
-            [generate_expected_harmonised_plans_plan_pause_row()],
+            [
+                generate_expected_harmonised_plans_plan_pause_row(
+                    **{
+                        "plan_pause_id": 0,
+                        "pause_id": "1",
+                        "planPauseStartDate": datetime(2026, 12, 4, 12, 48, 14, 665000),
+                        "planPauseEndDate": datetime(2026, 12, 4, 12, 48, 14, 665000),
+                        "message_id": "serviceBusMessage1",
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 12, 4, 44, 311598),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                        "casework_fact_key": "e57bc0f0bb9c1d7201c4d79de6324b5f0d18e1054066eb033ce22f1fed283f6b",
+                    }
+                ),
+                generate_expected_harmonised_plans_plan_pause_row(
+                    **{
+                        "plan_pause_id": 1,
+                        "pause_id": "2",
+                        "planPauseStartDate": datetime(2026, 12, 4, 12, 48, 14, 665000),
+                        "planPauseEndDate": datetime(2026, 12, 4, 12, 48, 14, 665000),
+                        "message_id": "serviceBusMessage2",
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 12, 4, 44, 311598),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                        "casework_fact_key": "0fc057c2825c34e85d35118580eaa4867061e3f1e0295e3bcc3c6542296bad03",
+                    }
+                ),
+            ],
             schema=generate_expected_harmonised_plans_plan_pause_schema(
                 include_delta_update_indicator=False
             ),
         )
         expected_harmonised_plans_case_gw3_submission = spark.createDataFrame(
-            [generate_expected_harmonised_plans_gateway3_submission_history_row()],
+            [
+                generate_expected_harmonised_plans_gateway3_submission_history_row(
+                    **{
+                        "gateway3_submission_history_id": 0,
+                        "gateway3_submission_id": "submission1",
+                        "decision": "Resubmission required",
+                        "completionDate": datetime(2026, 12, 3, 12, 48, 14, 665000),
+                        "submittedDate": datetime(2026, 12, 4, 12, 48, 14, 665000),
+                        "message_id": "serviceBusMessage1",
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 12, 4, 28, 595753),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                        "casework_fact_key": "e57bc0f0bb9c1d7201c4d79de6324b5f0d18e1054066eb033ce22f1fed283f6b",
+                    }
+                ),
+                generate_expected_harmonised_plans_gateway3_submission_history_row(
+                    **{
+                        "gateway3_submission_history_id": 1,
+                        "gateway3_submission_id": "submission2",
+                        "decision": "Resubmission required",
+                        "completionDate": datetime(2026, 12, 5, 12, 48, 14, 665000),
+                        "submittedDate": datetime(2026, 12, 6, 12, 48, 14, 665000),
+                        "message_id": "serviceBusMessage1",
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 12, 4, 28, 595753),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                        "casework_fact_key": "e57bc0f0bb9c1d7201c4d79de6324b5f0d18e1054066eb033ce22f1fed283f6b",
+                    }
+                ),
+                generate_expected_harmonised_plans_gateway3_submission_history_row(
+                    **{
+                        "gateway3_submission_history_id": 2,
+                        "gateway3_submission_id": "submission3",
+                        "decision": "Resubmission required",
+                        "completionDate": None,
+                        "submittedDate": None,
+                        "message_id": "serviceBusMessage1",
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 12, 4, 28, 595753),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                        "casework_fact_key": "e57bc0f0bb9c1d7201c4d79de6324b5f0d18e1054066eb033ce22f1fed283f6b",
+                    }
+                ),
+                generate_expected_harmonised_plans_gateway3_submission_history_row(
+                    **{
+                        "gateway3_submission_history_id": 3,
+                        "gateway3_submission_id": "submission4",
+                        "decision": "Proceed to examination",
+                        "completionDate": datetime(2026, 12, 3, 12, 48, 14, 665000),
+                        "submittedDate": datetime(2026, 12, 4, 12, 48, 14, 665000),
+                        "message_id": "serviceBusMessage2",
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 12, 4, 28, 595753),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                        "casework_fact_key": "0fc057c2825c34e85d35118580eaa4867061e3f1e0295e3bcc3c6542296bad03",
+                    }
+                ),
+            ],
             schema=generate_expected_harmonised_plans_gateway3_submission_history_schema(
                 include_delta_update_indicator=False
             ),
         )
         expected_harmonised_plans_casework_fact = spark.createDataFrame(
-            [generate_expected_harmonised_casework_fact_row()],
+            [
+                generate_expected_harmonised_casework_fact_row(
+                    **{
+                        "casework_fact_id": 0,
+                        "casework_fact_key": "e57bc0f0bb9c1d7201c4d79de6324b5f0d18e1054066eb033ce22f1fed283f6b",
+                        "sourceUid": "case-1",
+                        "reference": "PLAN-1",
+                        "caseworkType": "local-plan",
+                        "createdDate": datetime(2026, 12, 4, 12, 48, 14, 665000),
+                        "status": None,
+                        "message_id": "serviceBusMessage1",
+                        "ODTSourceSystem": "plans",
+                        "ingestionDate": datetime(2026, 12, 23, 12, 4, 46, 659731),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                    }
+                ),
+                generate_expected_harmonised_casework_fact_row(
+                    **{
+                        "casework_fact_id": 1,
+                        "casework_fact_key": "0fc057c2825c34e85d35118580eaa4867061e3f1e0295e3bcc3c6542296bad03",
+                        "sourceUid": "case-2",
+                        "reference": "PLAN-2",
+                        "caseworkType": "local-plan",
+                        "createdDate": datetime(2026, 12, 4, 12, 48, 14, 665000),
+                        "status": None,
+                        "message_id": "serviceBusMessage2",
+                        "ODTSourceSystem": "plans",
+                        "ingestionDate": datetime(2026, 12, 23, 12, 4, 46, 659731),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                    }
+                ),
+            ],
             schema=generate_expected_harmonised_casework_fact_schema(
                 include_delta_update_indicator=False
             ),
         )
-        # Put mocks here - TODO
-        inst = LocalPlansCaseHarmonisationProcess(spark)
-        result = inst.run(
-            orchestration_run_id=test_case,
-            orchestration_entity_name="plans_case",
-            orchestration_stage_name="harmonise",
-        )
-        assert_etl_result_successful(result)
-        tables_to_check = {
+        tables_to_check: Dict[str, DataFrame] = {
             "plans_case_contact": expected_harmonised_plans_case_contact,
             "plans_gateway3_submission_history": expected_harmonised_plans_case_gw3_submission,
             "plans_contact": expected_harmonised_plans_contact,
@@ -753,16 +1688,30 @@ class TestLocalPlansHarmonisationProcess(ETLTestCase):
             "plans_plan_pause": expected_harmonised_plans_case_pause,
             "casework_fact": expected_harmonised_plans_casework_fact,
         }
-        actual_table_data = {
-            table_name: spark.table(f"odw_harmonised_db.{table_name}")
-            for table_name in tables_to_check.keys()
-        }
-        for table_to_check, expected_harmonised_data in tables_to_check.items():
-            print(f"contents for table '{table_to_check}'")
-            data = actual_table_data.get(table_to_check).collect()
-            for row in data:
-                print(row.asDict())
-            # self.compare_harmonised_data(
-            #    table_to_check, expected_harmonised_data, actual_table_data.get(table_to_check)
-            # )
-        assert False
+        column_sorter = Window.orderBy(F.lit(1))
+        deterministic_id = (F.row_number().over(column_sorter) - 1).cast("long")
+        with (
+            mock.patch.object(
+                F, "monotonically_increasing_id", return_value=deterministic_id
+            ),
+            mock.patch.object(
+                LocalPlansCaseHarmonisationProcess, "_TABLE_PREFIX", f"{test_case}_"
+            ),
+        ):
+            inst = LocalPlansCaseHarmonisationProcess(spark)
+            result = inst.run(
+                orchestration_run_id=test_case,
+                orchestration_entity_name="plans_case",
+                orchestration_stage_name="harmonise",
+            )
+            assert_etl_result_successful(result)
+            actual_table_data = {
+                table_name: spark.table(f"odw_harmonised_db.{test_case}_{table_name}")
+                for table_name in tables_to_check.keys()
+            }
+            for table_to_check, expected_harmonised_data in tables_to_check.items():
+                self.compare_harmonised_data(
+                    table_to_check,
+                    expected_harmonised_data,
+                    actual_table_data.get(table_to_check),
+                )
