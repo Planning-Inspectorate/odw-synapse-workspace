@@ -407,7 +407,12 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
         local_plans_id_col: str,
     ):
         if not existing_data:
-            return new_data.withColumn(odw_id_col, F.monotonically_increasing_id())
+            return new_data.withColumns(
+                {
+                    odw_id_col: F.monotonically_increasing_id(),
+                    "_delta_update_indicator": F.lit("create"),
+                }
+            )
         freshness_col = "isOldData"
         admin_cols = (
             # ODW metadata cols
@@ -474,6 +479,9 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
                 "validTo": F.when(
                     F.col(freshness_col), F.current_timestamp()
                 ).otherwise(F.col("validTo")),
+                "_delta_update_indicator": F.when(
+                    F.col(freshness_col), F.lit("update")
+                ).otherwise(F.lit("create")),
             }
         )
         combined_data = combined_data.drop(freshness_col)
@@ -630,6 +638,11 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
                 "storage_endpoint": Util.get_storage_account(),
                 "container_name": "odw-harmonised",
                 "blob_path": table_name,
+                "merge_keys": [table_odw_id_cols.get(table_name)],
+                "update_key_col": "_delta_update_indicator",
+                "columns_to_update": [
+                    x for x in new_data.columns if x != "_delta_update_indicator"
+                ],
             }
             for table_name, new_data in harmonised_tables.items()
         }

@@ -1,4 +1,3 @@
-import hashlib
 import mock
 import pytest
 from pyspark.sql import functions as F
@@ -7,14 +6,34 @@ from pyspark.sql.types import (
     StringType,
     StructField,
     StructType,
-    ArrayType,
     IntegerType,
     LongType,
-    BooleanType,
     TimestampType,
 )
 from odw.core.etl.transformation.harmonised.local_plans_case_harmonisation_process import (
     LocalPlansCaseHarmonisationProcess,
+)
+from odw.test.util.generators.local_plans import (
+    generate_standardised_schema,
+    generate_standardised_row,
+    generate_expected_harmonised_plans_case_schema,
+    generate_expected_harmonised_plans_case_row,
+    generate_expected_harmonised_plans_contact_schema,
+    generate_expected_harmonised_plans_contact_row,
+    generate_expected_harmonised_plans_case_lpa_row,
+    generate_expected_harmonised_plans_case_lpa_schema,
+    generate_expected_harmonised_plans_case_contact_schema,
+    generate_expected_harmonised_plans_case_contact_row,
+    generate_expected_harmonised_casework_fact_schema,
+    generate_expected_harmonised_casework_fact_row,
+    generate_expected_harmonised_plans_plan_pause_schema,
+    generate_expected_harmonised_plans_plan_pause_row,
+    generate_expected_harmonised_plans_gateway3_submission_history_schema,
+    generate_expected_harmonised_plans_gateway3_submission_history_row,
+    generate_expected_harmonised_plans_case_case_officer_schema,
+    generate_expected_harmonised_plans_case_case_officer_row,
+    generate_expected_harmonised_plans_case_inspector_schema,
+    generate_expected_harmonised_plans_case_inspector_row,
 )
 from odw.core.io.synapse_table_data_io import SynapseTableDataIO
 from odw.test.util.session_util import PytestSparkSessionUtil
@@ -22,757 +41,6 @@ from odw.test.util.test_case import SparkTestCase
 from datetime import datetime
 from odw.test.util.assertion import assert_dataframes_equal
 import json
-
-
-def generate_standardised_schema():
-    return StructType(
-        [
-            StructField("id", StringType(), True),
-            StructField("caseReference", StringType(), True),
-            StructField("planTitle", StringType(), True),
-            StructField("planType", StringType(), True),
-            StructField("planBand", LongType(), True),
-            StructField("caseOfficerId", ArrayType(StringType(), True), True),
-            StructField("lpaId", ArrayType(StringType(), True), True),
-            StructField(
-                "lpaContact",
-                ArrayType(
-                    StructType(
-                        [
-                            StructField("id", StringType(), True),
-                            StructField("firstName", StringType(), True),
-                            StructField("lastName", StringType(), True),
-                            StructField("emailAddress", StringType(), True),
-                            StructField("phone", StringType(), True),
-                            StructField("pinsLpaCode", StringType(), True),
-                            StructField("startDate", StringType(), True),
-                            StructField("endDate", StringType(), True),
-                        ]
-                    ),
-                    True,
-                ),
-                True,
-            ),
-            StructField(
-                "caseProgrammeOfficer",
-                ArrayType(
-                    StructType(
-                        [
-                            StructField("id", StringType(), True),
-                            StructField("firstName", StringType(), True),
-                            StructField("lastName", StringType(), True),
-                            StructField("emailAddress", StringType(), True),
-                            StructField("phone", StringType(), True),
-                            StructField("pinsLpaCode", StringType(), True),
-                            StructField("startDate", StringType(), True),
-                            StructField("endDate", StringType(), True),
-                        ]
-                    ),
-                    True,
-                ),
-                True,
-            ),
-            StructField("intentionToCommenceDate", StringType(), True),
-            StructField("expectedSubmissionForExaminationDate", StringType(), True),
-            StructField("expectedPublicationDate", StringType(), True),
-            StructField("createdDate", StringType(), True),
-            StructField("deletedDate", StringType(), True),
-            StructField("gateway1ExpectedDate", StringType(), True),
-            StructField("gateway1ActualDate", StringType(), True),
-            StructField("slaSentDate", StringType(), True),
-            StructField("slaReceivedDate", StringType(), True),
-            StructField("dsaCurrentAndValid", BooleanType(), True),
-            StructField("gateway2ExpectedDate", StringType(), True),
-            StructField("gateway2ActualDate", StringType(), True),
-            StructField(
-                "gateway2AssessorId",
-                ArrayType(
-                    StructType(
-                        [
-                            StructField("entraId", StringType(), True),
-                            StructField("appointmentDate", StringType(), True),
-                            StructField("endDate", StringType(), True),
-                        ]
-                    ),
-                    True,
-                ),
-                True,
-            ),
-            StructField("gateway2ReportIssuedDate", StringType(), True),
-            StructField("reportPublishedByLpaDate", StringType(), True),
-            StructField("workshopDocumentUploadedDate", StringType(), True),
-            StructField("gateway3ExpectedDate", StringType(), True),
-            StructField("gateway3ActualDate", StringType(), True),
-            StructField(
-                "gateway3AssessorId",
-                ArrayType(
-                    StructType(
-                        [
-                            StructField("entraId", StringType(), True),
-                            StructField("appointmentDate", StringType(), True),
-                            StructField("endDate", StringType(), True),
-                        ]
-                    ),
-                    True,
-                ),
-                True,
-            ),
-            StructField("completionDate", StringType(), True),
-            StructField("actualSubmissionForExaminationDate", StringType(), True),
-            StructField(
-                "examiningInspectorId",
-                ArrayType(
-                    StructType(
-                        [
-                            StructField("entraId", StringType(), True),
-                            StructField("appointmentDate", StringType(), True),
-                            StructField("endDate", StringType(), True),
-                        ]
-                    ),
-                    True,
-                ),
-                True,
-            ),
-            StructField("examinationWebsite", StringType(), True),
-            StructField("letterSentToMHCLGDate", StringType(), True),
-            StructField("letterIssueDate", StringType(), True),
-            StructField("qaDate", StringType(), True),
-            StructField(
-                "qaInspectorId",
-                ArrayType(
-                    StructType(
-                        [
-                            StructField("entraId", StringType(), True),
-                            StructField("appointmentDate", StringType(), True),
-                            StructField("endDate", StringType(), True),
-                        ]
-                    ),
-                    True,
-                ),
-                True,
-            ),
-            StructField("reportSentToPanelDate", StringType(), True),
-            StructField("panelresponseToInspectorDate", StringType(), True),
-            StructField("factCheckDateReceivedFromInspector", StringType(), True),
-            StructField("factCheckDueDate", StringType(), True),
-            StructField("factCheckActualDate", StringType(), True),
-            StructField("factCheckReceivedBackFromLPADate", StringType(), True),
-            StructField("finalReportIssueDate", StringType(), True),
-            StructField(
-                "planPauses",
-                ArrayType(
-                    StructType(
-                        [
-                            StructField("id", StringType(), True),
-                            StructField("planPauseStartDate", StringType(), True),
-                            StructField("planPauseEndDate", StringType(), True),
-                        ]
-                    ),
-                    True,
-                ),
-                True,
-            ),
-            StructField("withdrawnDate", StringType(), True),
-            StructField("examinationOutcome", StringType(), True),
-            StructField("examinationOutcomeDate", StringType(), True),
-            StructField("adoptionDate", StringType(), True),
-            StructField("approvedForCilDate", StringType(), True),
-            StructField("ingested_datetime", TimestampType(), True),
-            StructField("expected_from", TimestampType(), True),
-            StructField("expected_to", TimestampType(), True),
-            StructField("message_id", StringType(), True),
-            StructField("message_type", StringType(), True),
-            StructField("message_enqueued_time_utc", StringType(), True),
-            StructField("input_file", StringType(), True),
-            StructField(
-                "gateway3Submissions",
-                ArrayType(
-                    StructType(
-                        [
-                            StructField("id", StringType(), True),
-                            StructField("decision", StringType(), True),
-                            StructField("completionDate", StringType(), True),
-                            StructField("submittedDate", StringType(), True),
-                        ]
-                    ),
-                    True,
-                ),
-                True,
-            ),
-        ]
-    )
-
-
-def generate_standardised_row(**overrides):
-    row = {
-        "id": "a32d9599-a9b5-4af7-9749-bbe9039f5e7c",
-        "caseReference": "PLAN-30771",
-        "planTitle": "x2",
-        "planType": "local_plans",
-        "planBand": None,
-        "caseOfficerId": ["14e17eb7-c786-4b00-bae6-8b19cf15c8b9"],
-        "lpaId": ["lpa-3"],
-        "lpaContact": [
-            {
-                "id": "0c894759-85aa-4529-bb98-ae4d8eb0e6b7",
-                "firstName": "a",
-                "lastName": "a",
-                "emailAddress": "someemail@pins.gov.uk",
-                "phone": "",
-                "pinsLpaCode": "lpa-3",
-                "startDate": None,
-                "endDate": None,
-            }
-        ],
-        "caseProgrammeOfficer": None,
-        "intentionToCommenceDate": None,
-        "expectedSubmissionForExaminationDate": None,
-        "expectedPublicationDate": None,
-        "createdDate": "2026-12-04T12:48:14.665Z",
-        "deletedDate": None,
-        "gateway1ExpectedDate": None,
-        "gateway1ActualDate": None,
-        "slaSentDate": None,
-        "slaReceivedDate": None,
-        "dsaCurrentAndValid": None,
-        "gateway2ExpectedDate": None,
-        "gateway2ActualDate": None,
-        "gateway2AssessorId": [
-            {
-                "entraId": "id1",
-                "appointmentDate": datetime(2026, 1, 1).isoformat(),
-                "endDate": datetime(2026, 1, 3).isoformat(),
-            },
-            {
-                "entraId": "id2",
-                "appointmentDate": datetime(2026, 1, 2).isoformat(),
-                "endDate": datetime(2026, 2, 1).isoformat(),
-            },
-        ],
-        "gateway2ReportIssuedDate": None,
-        "reportPublishedByLpaDate": None,
-        "workshopDocumentUploadedDate": None,
-        "gateway3ExpectedDate": None,
-        "gateway3ActualDate": None,
-        "gateway3AssessorId": [
-            {
-                "entraId": "id3",
-                "appointmentDate": datetime(2026, 1, 3).isoformat(),
-                "endDate": datetime(2026, 1, 4).isoformat(),
-            }
-        ],
-        "completionDate": None,
-        "actualSubmissionForExaminationDate": None,
-        "examiningInspectorId": [
-            {
-                "entraId": "id4",
-                "appointmentDate": datetime(2026, 1, 5).isoformat(),
-                "endDate": datetime(2026, 2, 4).isoformat(),
-            }
-        ],
-        "examinationWebsite": None,
-        "letterSentToMHCLGDate": None,
-        "letterIssueDate": None,
-        "qaDate": None,
-        "qaInspectorId": [
-            {
-                "entraId": "id5",
-                "appointmentDate": datetime(2026, 1, 6).isoformat(),
-                "endDate": datetime(2026, 6, 2).isoformat(),
-            }
-        ],
-        "reportSentToPanelDate": None,
-        "panelresponseToInspectorDate": None,
-        "factCheckDateReceivedFromInspector": None,
-        "factCheckDueDate": None,
-        "factCheckActualDate": None,
-        "factCheckReceivedBackFromLPADate": None,
-        "finalReportIssueDate": None,
-        "planPauses": [
-            {
-                "id": 42,
-                "planPauseStartDate": datetime(
-                    2026, 12, 4, 12, 48, 14, 665000
-                ).isoformat(),
-                "planPauseEndDate": datetime(
-                    2026, 12, 4, 12, 48, 14, 665000
-                ).isoformat(),
-            }
-        ],
-        "withdrawnDate": None,
-        "examinationOutcome": None,
-        "examinationOutcomeDate": None,
-        "adoptionDate": None,
-        "approvedForCilDate": None,
-        "ingested_datetime": datetime(2026, 12, 4, 12, 50, 32, 956000),
-        "expected_from": datetime(2026, 12, 4, 17, 34, 59, 856272),
-        "expected_to": datetime(2026, 12, 5, 17, 34, 59, 856272),
-        "message_id": "a1dd242f174c480798c1c4c65905cb7a",
-        "message_type": None,
-        "message_enqueued_time_utc": "2026-12-04T12:50:32.956000+0000",
-        "input_file": "abfss://odw-raw@pinsstodwdevuks9h80mb.dfs.core.windows.net/ServiceBus/plans-case/2026-12-04/plans-case_2026-12-04T12_50_33.718998+0000.json",
-        "gateway3Submissions": [
-            {
-                "id": "39213e25-15ec-4e71-9647-4e4e77a9817f",
-                "decision": "Resubmission required",
-                "completionDate": datetime(2026, 12, 3, 12, 48, 14, 665000).isoformat(),
-                "submittedDate": datetime(2026, 12, 4, 12, 48, 14, 665000).isoformat(),
-            },
-            {
-                "id": "60645100-a4bf-43d8-b961-76fdcbfa80b7",
-                "decision": "Resubmission required",
-                "completionDate": datetime(2026, 12, 5, 12, 48, 14, 665000).isoformat(),
-                "submittedDate": datetime(2026, 12, 6, 12, 48, 14, 665000).isoformat(),
-            },
-            {
-                "id": "0a96d963-aed2-487d-b222-9e87075fd0e5",
-                "decision": "Resubmission required",
-                "completionDate": None,
-                "submittedDate": None,
-            },
-        ],
-    }
-    row.update(overrides)
-    return row
-
-
-def generate_expected_harmonised_plans_case_schema():
-    return StructType(
-        [
-            StructField("plans_case_id", LongType(), False),  # todo clarify nullability
-            StructField("caseId", StringType(), True),
-            StructField(
-                "casework_fact_key", StringType(), True
-            ),  # todo clarify nullability
-            StructField("caseReference", StringType(), True),
-            StructField("planTitle", StringType(), True),
-            StructField("planType", StringType(), True),
-            StructField("planBand", IntegerType(), True),
-            StructField("intentionToCommenceDate", StringType(), True),
-            StructField("expectedSubmissionForExaminationDate", TimestampType(), True),
-            StructField("expectedPublicationDate", TimestampType(), True),
-            StructField("createdDate", TimestampType(), True),
-            StructField("updatedDate", TimestampType(), True),
-            StructField("deletedDate", TimestampType(), True),
-            StructField("gateway1ExpectedDate", TimestampType(), True),
-            StructField("gateway1ActualDate", TimestampType(), True),
-            StructField("slaSentDate", TimestampType(), True),
-            StructField("slaReceivedDate", TimestampType(), True),
-            StructField("dsaCurrentAndValid", StringType(), True),
-            StructField("gateway2ExpectedDate", TimestampType(), True),
-            StructField("gateway2ActualDate", TimestampType(), True),
-            StructField("gateway2ReportIssuedDate", TimestampType(), True),
-            StructField("reportPublishedByLpaDate", TimestampType(), True),
-            StructField("workshopDocumentUploadedDate", TimestampType(), True),
-            StructField("gateway3ExpectedDate", TimestampType(), True),
-            StructField("gateway3ActualDate", TimestampType(), True),
-            StructField("completionDate", TimestampType(), True),
-            StructField("actualSubmissionForExaminationDate", TimestampType(), True),
-            StructField("examinationWebsite", StringType(), True),
-            StructField("letterSentToMHCLGDate", TimestampType(), True),
-            StructField("letterIssueDate", TimestampType(), True),
-            StructField("qaDate", TimestampType(), True),
-            StructField("reportSentToPanelDate", TimestampType(), True),
-            StructField("panelResponseToInspectorDate", TimestampType(), True),
-            StructField("factCheckDateReceivedFromInspector", TimestampType(), True),
-            StructField("factCheckDueDate", TimestampType(), True),
-            StructField("factCheckActualDate", TimestampType(), True),
-            StructField("factCheckReceivedBackFromLPADate", TimestampType(), True),
-            StructField("finalReportIssueDate", TimestampType(), True),
-            StructField("withdrawnDate", TimestampType(), True),
-            StructField("examinationOutcome", StringType(), True),
-            StructField("examinationOutcomeDate", TimestampType(), True),
-            StructField("adoptionDate", TimestampType(), True),
-            StructField("approvedForCilDate", TimestampType(), True),
-            StructField("ODTSourceSystem", StringType(), False),
-            StructField("SourceSystemID", StringType(), False),
-            StructField("ingestionDate", TimestampType(), False),
-            StructField("message_id", StringType(), True),
-            StructField("validTo", TimestampType(), True),
-            StructField("RowID", StringType(), True),
-            StructField("isActive", StringType(), False),
-        ]
-    )
-
-
-def generate_expected_harmonised_plans_case_row(**overrides):
-    row = {
-        "plans_case_id": 1,
-        "caseId": "a32d9599-a9b5-4af7-9749-bbe9039f5e7c",
-        "casework_fact_key": "2859ff892ccf93009dd53f2ebc972ed085fbb18d6b80a88f27901fd4dac8bdd3",  # Calculated from a SHA256 of relevant cols
-        "caseReference": "PLAN-30771",
-        "planTitle": "x2",
-        "planType": "local_plans",
-        "planBand": None,
-        "intentionToCommenceDate": None,
-        "expectedSubmissionForExaminationDate": None,
-        "expectedPublicationDate": None,
-        "createdDate": datetime(2026, 12, 4, 12, 48, 14, 665000),
-        "updatedDate": None,
-        "deletedDate": None,
-        "gateway1ExpectedDate": None,
-        "gateway1ActualDate": None,
-        "slaSentDate": None,
-        "slaReceivedDate": None,
-        "dsaCurrentAndValid": None,
-        "gateway2ExpectedDate": None,
-        "gateway2ActualDate": None,
-        "gateway2ReportIssuedDate": None,
-        "reportPublishedByLpaDate": None,
-        "workshopDocumentUploadedDate": None,
-        "gateway3ExpectedDate": None,
-        "gateway3ActualDate": None,
-        "completionDate": None,
-        "actualSubmissionForExaminationDate": None,
-        "examinationWebsite": None,
-        "letterSentToMHCLGDate": None,
-        "letterIssueDate": None,
-        "qaDate": None,
-        "reportSentToPanelDate": None,
-        "panelResponseToInspectorDate": None,
-        "factCheckDateReceivedFromInspector": None,
-        "factCheckDueDate": None,
-        "factCheckActualDate": None,
-        "factCheckReceivedBackFromLPADate": None,
-        "finalReportIssueDate": None,
-        "withdrawnDate": None,
-        "examinationOutcome": None,
-        "examinationOutcomeDate": None,
-        "adoptionDate": None,
-        "approvedForCilDate": None,
-        "message_id": "a1dd242f174c480798c1c4c65905cb7a",
-        "ODTSourceSystem": "plans",
-        "SourceSystemID": "1",
-        "ingestionDate": datetime(2026, 12, 14, 15, 36, 4, 795462),
-        "validTo": None,
-        "RowID": None,
-        "isActive": "Y",
-    }
-    row.update(overrides)
-    return row
-
-
-def generate_expected_harmonised_plans_contact_schema():
-    return StructType(
-        [
-            StructField("contact_id", LongType(), False),  # todo clarify nullability
-            StructField("id", StringType(), True),
-            StructField("contactRole", StringType(), False),
-            StructField("firstName", StringType(), True),
-            StructField("lastName", StringType(), True),
-            StructField("emailAddress", StringType(), True),
-            StructField("phone", StringType(), True),
-            StructField("pinsLpaCode", StringType(), True),
-            StructField("startDate", TimestampType(), True),
-            StructField("endDate", TimestampType(), True),
-            StructField("ODTSourceSystem", StringType(), False),
-            StructField("SourceSystemID", StringType(), False),
-            StructField("ingestionDate", TimestampType(), False),
-            StructField("message_id", StringType(), True),
-            StructField("validTo", TimestampType(), True),
-            StructField("RowID", StringType(), True),
-            StructField("isActive", StringType(), True),
-        ]
-    )
-
-
-def generate_expected_harmonised_plans_contact_row(**overrides):
-    row = {
-        "contact_id": 1,
-        "id": "0c894759-85aa-4529-bb98-ae4d8eb0e6b7",
-        "contactRole": "lpa_contact",
-        "firstName": "a",
-        "lastName": "a",
-        "emailAddress": "someemail@pins.gov.uk",
-        "phone": "",
-        "pinsLpaCode": "lpa-3",
-        "startDate": None,
-        "endDate": None,
-        "message_id": "a1dd242f174c480798c1c4c65905cb7a",
-        "ODTSourceSystem": "plans",
-        "SourceSystemID": "1",
-        "ingestionDate": datetime(2026, 12, 14, 15, 36, 4, 795462),
-        "validTo": None,
-        "RowID": None,
-        "isActive": "Y",
-    }
-    row.update(overrides)
-    return row
-
-
-def generate_expected_harmonised_plans_case_lpa_row(**overrides):
-    row = {
-        "case_lpa_id": 1,
-        "casework_fact_key": "2859ff892ccf93009dd53f2ebc972ed085fbb18d6b80a88f27901fd4dac8bdd3",  # Calculated from a SHA256 of relevant cols
-        "pinsLpaCode": "lpa-3",
-        "message_id": "a1dd242f174c480798c1c4c65905cb7a",
-        "ODTSourceSystem": "plans",
-        "SourceSystemID": "1",
-        "ingestionDate": datetime(2026, 12, 14, 15, 36, 4, 795462),
-        "validTo": None,
-        "RowID": None,
-        "isActive": "Y",
-    }
-    row.update(overrides)
-    return row
-
-
-def generate_expected_harmonised_plans_case_lpa_schema():
-    return StructType(
-        [
-            StructField("case_lpa_id", LongType(), True),  # todo clarify nullability
-            StructField(
-                "casework_fact_key", StringType(), True
-            ),  # todo clarify nullability
-            StructField("pinsLpaCode", StringType(), True),
-            StructField("SourceSystemID", StringType(), False),
-            StructField("ingestionDate", TimestampType(), False),
-            StructField("message_id", StringType(), True),
-            StructField("validTo", TimestampType(), True),
-            StructField("RowID", StringType(), True),
-            StructField("isActive", StringType(), False),
-        ]
-    )
-
-
-def generate_expected_harmonised_plans_case_contact_schema():
-    return StructType(
-        [
-            StructField(
-                "case_contact_id", LongType(), False
-            ),  # todo clarify nullability
-            StructField("casework_fact_key", StringType(), True),
-            StructField("contact_id", LongType(), False),  # todo clarify nullability
-            StructField("ODTSourceSystem", StringType(), False),
-            StructField("SourceSystemID", StringType(), False),
-            StructField("ingestionDate", TimestampType(), False),
-            StructField("message_id", StringType(), True),
-            StructField("validTo", TimestampType(), True),
-            StructField("RowID", StringType(), True),
-            StructField("isActive", StringType(), False),
-        ]
-    )
-
-
-def generate_expected_harmonised_plans_case_contact_row(**overrides):
-    row = {
-        "case_contact_id": 1,
-        "plans_case_id": 1,
-        "casework_fact_key": "2859ff892ccf93009dd53f2ebc972ed085fbb18d6b80a88f27901fd4dac8bdd3",  # Calculated from a SHA256 of relevant cols
-        "contact_id": 2,
-        "message_id": "a1dd242f174c480798c1c4c65905cb7a",
-        "createdDate": datetime(2026, 12, 4, 12, 48, 14, 665),
-        "ODTSourceSystem": "plans",
-        "SourceSystemID": "1",
-        "ingestionDate": datetime(2026, 12, 14, 15, 36, 4, 795462),
-        "validTo": None,
-        "RowID": None,
-        "isActive": "Y",
-    }
-    row.update(overrides)
-    return row
-
-
-def generate_expected_harmonised_casework_fact_schema():
-    return StructType(
-        [
-            StructField(
-                "casework_fact_id", LongType(), False
-            ),  # todo clarify nullability
-            StructField(
-                "casework_fact_key", StringType(), True
-            ),  # todo clarify nullability
-            StructField("sourceUid", StringType(), True),
-            StructField("reference", StringType(), True),
-            StructField("caseworkType", StringType(), False),
-            StructField("status", StringType(), True),
-            StructField("createdDate", TimestampType(), True),
-            StructField("ODTSourceSystem", StringType(), False),
-            StructField("ingestionDate", TimestampType(), False),
-            StructField("message_id", StringType(), True),
-            StructField("validTo", TimestampType(), True),
-            StructField("RowID", StringType(), True),
-            StructField("isActive", StringType(), False),
-        ]
-    )
-
-
-def generate_expected_harmonised_casework_fact_row(**overrides):
-    row = {
-        "casework_fact_id": 1,
-        "casework_fact_key": "2859ff892ccf93009dd53f2ebc972ed085fbb18d6b80a88f27901fd4dac8bdd3",  # Calculated from a SHA256 of sourceUid and caseworkType
-        "sourceUid": "a32d9599-a9b5-4af7-9749-bbe9039f5e7c",
-        "reference": "PLAN-30771",
-        "caseworkType": "local-plan",
-        "createdDate": datetime(2026, 12, 4, 12, 48, 14, 665000),
-        "status": None,
-        "ODTSourceSystem": "plans",
-        "message_id": "a1dd242f174c480798c1c4c65905cb7a",
-        "ingestionDate": datetime(2026, 12, 14, 15, 36, 4, 795462),
-        "validTo": None,
-        "RowID": None,
-        "isActive": "Y",
-    }
-    row.update(overrides)
-    return row
-
-
-def generate_expected_harmonised_plans_plan_pause_schema():
-    return StructType(
-        [
-            StructField("plan_pause_id", LongType(), False),  # todo clarify nullability
-            StructField(
-                "casework_fact_key", StringType(), True
-            ),  # todo clarify nullability
-            StructField("pause_id", StringType(), True),
-            StructField("planPauseStartDate", TimestampType(), True),
-            StructField("planPauseEndDate", TimestampType(), True),
-            StructField("SourceSystemID", StringType(), False),
-            StructField("ingestionDate", TimestampType(), False),
-            StructField("message_id", StringType(), True),
-            StructField("validTo", TimestampType(), True),
-            StructField("RowID", StringType(), True),
-            StructField("isActive", StringType(), False),
-        ]
-    )
-
-
-def generate_expected_harmonised_plans_plan_pause_row(**overrides):
-    row = {
-        "plan_pause_id": 1,
-        "casework_fact_key": "2859ff892ccf93009dd53f2ebc972ed085fbb18d6b80a88f27901fd4dac8bdd3",  # Calculated from a SHA256 of sourceUid and caseworkType
-        "pause_id": "42",
-        "planPauseStartDate": datetime(2026, 12, 4, 12, 48, 14, 665000),
-        "planPauseEndDate": datetime(2026, 12, 4, 12, 48, 14, 665000),
-        "SourceSystemID": "1",
-        "message_id": "a1dd242f174c480798c1c4c65905cb7a",
-        "ingestionDate": datetime(2026, 12, 14, 15, 36, 4, 795462),
-        "validTo": None,
-        "RowID": None,
-        "isActive": "Y",
-    }
-    row.update(overrides)
-    return row
-
-
-def generate_expected_harmonised_plans_gateway3_submission_history_schema():
-    return StructType(
-        [
-            StructField(
-                "gateway3_submission_history_id", LongType(), False
-            ),  # todo clarify nullability
-            StructField(
-                "casework_fact_key", StringType(), True
-            ),  # todo clarify nullability
-            StructField("gateway3_submission_id", StringType(), True),
-            StructField("decision", StringType(), True),
-            StructField("completionDate", TimestampType(), True),
-            StructField("submittedDate", TimestampType(), True),
-            StructField("SourceSystemID", StringType(), False),
-            StructField("ingestionDate", TimestampType(), False),
-            StructField("message_id", StringType(), True),
-            StructField("validTo", TimestampType(), True),
-            StructField("RowID", StringType(), True),
-            StructField("isActive", StringType(), False),
-        ]
-    )
-
-
-def generate_expected_harmonised_plans_gateway3_submission_history_row(**overrides):
-    row = {
-        "gateway3_submission_history_id": 1,
-        "casework_fact_key": "2859ff892ccf93009dd53f2ebc972ed085fbb18d6b80a88f27901fd4dac8bdd3",  # Calculated from a SHA256 of sourceUid and caseworkType
-        "gateway3_submission_id": "39213e25-15ec-4e71-9647-4e4e77a9817f",
-        "decision": "Resubmission required",
-        "completionDate": datetime(2026, 12, 3, 12, 48, 14, 665000),
-        "submittedDate": datetime(2026, 12, 4, 12, 48, 14, 665000),
-        "SourceSystemID": "1",
-        "message_id": "a1dd242f174c480798c1c4c65905cb7a",
-        "ingestionDate": datetime(2026, 12, 14, 15, 36, 4, 795462),
-        "validTo": None,
-        "RowID": None,
-        "isActive": "Y",
-    }
-    row.update(overrides)
-    return row
-
-
-def generate_expected_harmonised_plans_case_case_officer_schema():
-    return StructType(
-        [
-            StructField(
-                "case_case_officer_id", LongType(), False
-            ),  # todo clarify nullability
-            StructField(
-                "casework_fact_key", StringType(), True
-            ),  # todo clarify nullability
-            StructField("caseOfficerId", StringType(), True),
-            StructField("SourceSystemID", StringType(), False),
-            StructField("ingestionDate", TimestampType(), False),
-            StructField("message_id", StringType(), True),
-            StructField("validTo", TimestampType(), True),
-            StructField("RowID", StringType(), True),
-            StructField("isActive", StringType(), False),
-        ]
-    )
-
-
-def generate_expected_harmonised_plans_case_case_officer_row(**overrides):
-    row = {
-        "case_case_officer_id": 1,
-        "casework_fact_key": "2859ff892ccf93009dd53f2ebc972ed085fbb18d6b80a88f27901fd4dac8bdd3",  # Calculated from a SHA256 of sourceUid and caseworkType
-        "caseOfficerId": "14e17eb7-c786-4b00-bae6-8b19cf15c8b9",
-        "SourceSystemID": "1",
-        "message_id": "a1dd242f174c480798c1c4c65905cb7a",
-        "ingestionDate": datetime(2026, 12, 14, 15, 36, 4, 795462),
-        "validTo": None,
-        "RowID": None,
-        "isActive": "Y",
-    }
-    row.update(overrides)
-    return row
-
-
-def generate_expected_harmonised_plans_case_inspector_schema():
-    return StructType(
-        [
-            StructField(
-                "case_inspector_id", LongType(), False
-            ),  # todo clarify nullability
-            StructField(
-                "casework_fact_key", StringType(), True
-            ),  # todo clarify nullability
-            StructField("inspector_id", StringType(), True),
-            StructField("inspector_role", StringType(), False),
-            StructField("appointmentDate", TimestampType(), True),
-            StructField("endDate", TimestampType(), True),
-            StructField("SourceSystemID", StringType(), False),
-            StructField("ingestionDate", TimestampType(), False),
-            StructField("message_id", StringType(), True),
-            StructField("validTo", TimestampType(), True),
-            StructField("RowID", StringType(), True),
-            StructField("isActive", StringType(), False),
-        ]
-    )
-
-
-def generate_expected_harmonised_plans_case_inspector_row(**overrides):
-    row = {
-        "case_inspector_id": 1,
-        "casework_fact_key": "2859ff892ccf93009dd53f2ebc972ed085fbb18d6b80a88f27901fd4dac8bdd3",  # Calculated from a SHA256 of sourceUid and caseworkType
-        "inspector_id": None,
-        "inspector_role": "",
-        "appointmentDate": None,
-        "endDate": None,
-        "SourceSystemID": "1",
-        "message_id": "a1dd242f174c480798c1c4c65905cb7a",
-        "ingestionDate": datetime(2026, 12, 14, 15, 36, 4, 795462),
-        "validTo": None,
-        "RowID": None,
-        "isActive": "Y",
-    }
-    row.update(overrides)
-    return row
 
 
 MOCK_TIMESTAMP = datetime(2025, 1, 1)
@@ -907,7 +175,11 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
         )
         uncomparable_cols = ("ingestionDate", "plans_case_id")
         expected_harmonised_data = spark.createDataFrame(
-            [generate_expected_harmonised_plans_case_row()],
+            [
+                generate_expected_harmonised_plans_case_row(
+                    _delta_update_indicator="create"
+                )
+            ],
             schema=generate_expected_harmonised_plans_case_schema(),
         ).drop(*uncomparable_cols)
         inst = LocalPlansCaseHarmonisationProcess(spark)
@@ -942,7 +214,11 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
         )
         uncomparable_cols = ("ingestionDate", "contact_id")
         expected_harmonised_data = spark.createDataFrame(
-            [generate_expected_harmonised_plans_contact_row()],
+            [
+                generate_expected_harmonised_plans_contact_row(
+                    _delta_update_indicator="create"
+                )
+            ],
             schema=generate_expected_harmonised_plans_contact_schema(),
         ).drop(*uncomparable_cols)
         inst = LocalPlansCaseHarmonisationProcess(spark)
@@ -977,7 +253,11 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
         )
         uncomparable_cols = ("ingestionDate", "case_lpa_id")
         expected_harmonised_data = spark.createDataFrame(
-            [generate_expected_harmonised_plans_case_lpa_row()],
+            [
+                generate_expected_harmonised_plans_case_lpa_row(
+                    _delta_update_indicator="create"
+                )
+            ],
             schema=generate_expected_harmonised_plans_case_lpa_schema(),
         ).drop(*uncomparable_cols)
         inst = LocalPlansCaseHarmonisationProcess(spark)
@@ -1053,6 +333,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                 generate_expected_harmonised_plans_case_contact_row(
                     plans_case_id=expected_plans_case_id,
                     contact_id=expected_plans_contact_id,
+                    _delta_update_indicator="create",
                 )
             ],
             schema=generate_expected_harmonised_plans_case_contact_schema(),
@@ -1074,7 +355,11 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
         )
         uncomparable_cols = ("ingestionDate", "casework_fact_id")
         expected_harmonised_data = spark.createDataFrame(
-            [generate_expected_harmonised_casework_fact_row()],
+            [
+                generate_expected_harmonised_casework_fact_row(
+                    _delta_update_indicator="create"
+                )
+            ],
             schema=generate_expected_harmonised_casework_fact_schema(),
         ).drop(*uncomparable_cols)
         inst = LocalPlansCaseHarmonisationProcess(spark)
@@ -1109,7 +394,11 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
         )
         uncomparable_cols = ("ingestionDate", "plan_pause_id")
         expected_harmonised_data = spark.createDataFrame(
-            [generate_expected_harmonised_plans_plan_pause_row()],
+            [
+                generate_expected_harmonised_plans_plan_pause_row(
+                    _delta_update_indicator="create"
+                )
+            ],
             schema=generate_expected_harmonised_plans_plan_pause_schema(),
         ).drop(*uncomparable_cols)
         inst = LocalPlansCaseHarmonisationProcess(spark)
@@ -1145,16 +434,20 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
         uncomparable_cols = ("ingestionDate", "gateway3_submission_history_id")
         expected_harmonised_data = spark.createDataFrame(
             [
-                generate_expected_harmonised_plans_gateway3_submission_history_row(),
+                generate_expected_harmonised_plans_gateway3_submission_history_row(
+                    _delta_update_indicator="create"
+                ),
                 generate_expected_harmonised_plans_gateway3_submission_history_row(
                     gateway3_submission_id="60645100-a4bf-43d8-b961-76fdcbfa80b7",
                     completionDate=datetime(2026, 12, 5, 12, 48, 14, 665000),
                     submittedDate=datetime(2026, 12, 6, 12, 48, 14, 665000),
+                    _delta_update_indicator="create",
                 ),
                 generate_expected_harmonised_plans_gateway3_submission_history_row(
                     gateway3_submission_id="0a96d963-aed2-487d-b222-9e87075fd0e5",
                     completionDate=None,
                     submittedDate=None,
+                    _delta_update_indicator="create",
                 ),
             ],
             schema=generate_expected_harmonised_plans_gateway3_submission_history_schema(),
@@ -1192,7 +485,9 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
         uncomparable_cols = ("ingestionDate", "case_case_officer_id")
         expected_harmonised_data = spark.createDataFrame(
             [
-                generate_expected_harmonised_plans_case_case_officer_row(),
+                generate_expected_harmonised_plans_case_case_officer_row(
+                    _delta_update_indicator="create"
+                ),
             ],
             schema=generate_expected_harmonised_plans_case_case_officer_schema(),
         ).drop(*uncomparable_cols)
@@ -1234,30 +529,35 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     appointmentDate=datetime(2026, 1, 1),
                     endDate=datetime(2026, 1, 3),
                     inspector_role="Gateway 2 assessor",
+                    _delta_update_indicator="create",
                 ),
                 generate_expected_harmonised_plans_case_inspector_row(
                     inspector_id="id2",
                     appointmentDate=datetime(2026, 1, 2),
                     endDate=datetime(2026, 2, 1),
                     inspector_role="Gateway 2 assessor",
+                    _delta_update_indicator="create",
                 ),
                 generate_expected_harmonised_plans_case_inspector_row(
                     inspector_id="id3",
                     appointmentDate=datetime(2026, 1, 3),
                     endDate=datetime(2026, 1, 4),
                     inspector_role="Gateway 3 assessor",
+                    _delta_update_indicator="create",
                 ),
                 generate_expected_harmonised_plans_case_inspector_row(
                     inspector_id="id4",
                     appointmentDate=datetime(2026, 1, 5),
                     endDate=datetime(2026, 2, 4),
                     inspector_role="Examining inspector",
+                    _delta_update_indicator="create",
                 ),
                 generate_expected_harmonised_plans_case_inspector_row(
                     inspector_id="id5",
                     appointmentDate=datetime(2026, 1, 6),
                     endDate=datetime(2026, 6, 2),
                     inspector_role="QA inspector",
+                    _delta_update_indicator="create",
                 ),
             ],
             schema=generate_expected_harmonised_plans_case_inspector_schema(),
@@ -1331,7 +631,9 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     casework_fact_key="EXISTING_CASEWORK_FACT_KEY",
                 ),  # A row that already exists and is not included in the standardised data, so should be dropped from the output
             ],
-            schema=generate_expected_harmonised_plans_case_schema(),
+            schema=generate_expected_harmonised_plans_case_schema(
+                include_delta_update_indicator=False
+            ),
         )
         uncomparable_cols = ("ingestionDate", "plans_case_id")  # , "casework_fact_key")
         expected_harmonised_data = spark.createDataFrame(
@@ -1343,15 +645,18 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     isActive="N",
                     casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
                     validTo=datetime(2025, 1, 1),
+                    _delta_update_indicator="update",
                 ),  # Out of date record for caseId2
                 generate_expected_harmonised_plans_case_row(
                     caseId="2",
                     planBand=2,
                     casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                    _delta_update_indicator="create",
                 ),  # Current record for caseId 2
                 generate_expected_harmonised_plans_case_row(
                     caseId="3",
                     casework_fact_key="e428c036d4d833fd671933e94f64ac33586017d885c89c5838f9e64bd683b454",
+                    _delta_update_indicator="create",
                 ),  # New record from the standardised table
             ],
             schema=generate_expected_harmonised_plans_case_schema(),
@@ -1542,7 +847,9 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
                 ),  # This row will be deleted
             ],
-            schema=generate_expected_harmonised_plans_contact_schema(),
+            schema=generate_expected_harmonised_plans_contact_schema(
+                include_delta_update_indicator=False
+            ),
         )
         mock_harmonised_case_contact_data = spark.createDataFrame(
             [
@@ -1561,7 +868,9 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     validTo=None,
                 ),
             ],
-            schema=generate_expected_harmonised_plans_case_contact_schema(),
+            schema=generate_expected_harmonised_plans_case_contact_schema(
+                include_delta_update_indicator=False
+            ),
         )
         uncomparable_cols = ("ingestionDate", "contact_id")
         expected_harmonised_data = spark.createDataFrame(
@@ -1580,6 +889,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
                     isActive="N",
                     validTo=datetime(2025, 1, 1),
+                    _delta_update_indicator="update",
                 ),  # Out of date record for caseId2
                 generate_expected_harmonised_plans_contact_row(
                     contact_id=3,
@@ -1592,6 +902,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     startDate=None,
                     endDate=None,
                     casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                    _delta_update_indicator="create",
                 ),  # Updated record for caseId2
                 generate_expected_harmonised_plans_contact_row(
                     contact_id=4,
@@ -1606,6 +917,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
                     isActive="N",
                     validTo=datetime(2025, 1, 1),
+                    _delta_update_indicator="update",
                 ),  # Cannot detect deletions without needing to cross reference back with case contacts. This would be quite inefficient and potentially unreliable. For contacts, always append - never delete
                 generate_expected_harmonised_plans_contact_row(
                     contact_id=4,
@@ -1618,6 +930,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     startDate=None,
                     endDate=None,
                     casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                    _delta_update_indicator="create",
                 ),  # New record for case 2
                 generate_expected_harmonised_plans_contact_row(
                     contact_id=5,
@@ -1630,6 +943,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     startDate=None,
                     endDate=None,
                     casework_fact_key="e428c036d4d833fd671933e94f64ac33586017d885c89c5838f9e64bd683b454",
+                    _delta_update_indicator="create",
                 ),  # New record from the standardised table
             ],
             schema=generate_expected_harmonised_plans_contact_schema(),
@@ -1733,7 +1047,9 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     pinsLpaCode="LPA-5",
                 ),  # A row that already exists in harmonised and is not included in the standardised data, so should be dropped from the output
             ],
-            schema=generate_expected_harmonised_plans_case_lpa_schema(),
+            schema=generate_expected_harmonised_plans_case_lpa_schema(
+                include_delta_update_indicator=False
+            ),
         )
         uncomparable_cols = ("ingestionDate", "case_lpa_id")  # , "casework_fact_key")
         expected_harmonised_data = spark.createDataFrame(
@@ -1745,14 +1061,17 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     isActive="N",
                     casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
                     validTo=datetime(2025, 1, 1),
+                    _delta_update_indicator="update",
                 ),  # Out of date record for caseId2
                 generate_expected_harmonised_plans_case_lpa_row(
                     pinsLpaCode="LPA-3",
                     casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                    _delta_update_indicator="create",
                 ),  # Current record for caseId 2
                 generate_expected_harmonised_plans_case_lpa_row(
                     pinsLpaCode="LPA-4",
                     casework_fact_key="e428c036d4d833fd671933e94f64ac33586017d885c89c5838f9e64bd683b454",
+                    _delta_update_indicator="create",
                 ),  # New record from the standardised table
             ],
             schema=generate_expected_harmonised_plans_case_lpa_schema(),
@@ -1946,7 +1265,9 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     casework_fact_key="EXISTING_CASEWORK_FACT_KEY",
                 ),  # A row that already exists and is not included in the standardised data, so should be dropped from the output
             ],
-            schema=generate_expected_harmonised_plans_case_inspector_schema(),
+            schema=generate_expected_harmonised_plans_case_inspector_schema(
+                include_delta_update_indicator=False
+            ),
         )
         uncomparable_cols = (
             "ingestionDate",
@@ -1964,6 +1285,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     endDate=datetime(2026, 2, 4),
                     casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
                     validTo=datetime(2025, 1, 1),
+                    _delta_update_indicator="update",
                 ),  # Out of date record for caseId2
                 generate_expected_harmonised_plans_case_inspector_row(
                     case_inspector_id=10,
@@ -1974,6 +1296,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     endDate=datetime(2026, 6, 2),
                     casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
                     validTo=datetime(2025, 1, 1),
+                    _delta_update_indicator="update",
                 ),  # Out of date record for caseId2
                 generate_expected_harmonised_plans_case_inspector_row(
                     inspector_id="id6",
@@ -1981,6 +1304,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     appointmentDate=datetime(2026, 1, 3),
                     endDate=None,
                     casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                    _delta_update_indicator="create",
                 ),  # Current record for caseId 2
                 generate_expected_harmonised_plans_case_inspector_row(
                     inspector_id="id4",
@@ -1990,6 +1314,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                         2027, 2, 4
                     ),  # The endDate has been modified, so should appear as a new entry
                     casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                    _delta_update_indicator="create",
                 ),  # Current record for caseId 2
                 generate_expected_harmonised_plans_case_inspector_row(
                     inspector_id="id1",
@@ -1997,6 +1322,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     appointmentDate=datetime(2026, 1, 1),
                     endDate=datetime(2026, 1, 3),
                     casework_fact_key="e428c036d4d833fd671933e94f64ac33586017d885c89c5838f9e64bd683b454",
+                    _delta_update_indicator="create",
                 ),  # New record from the standardised table
                 generate_expected_harmonised_plans_case_inspector_row(
                     inspector_id="id2",
@@ -2004,6 +1330,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     appointmentDate=datetime(2026, 1, 2),
                     endDate=datetime(2026, 2, 1),
                     casework_fact_key="e428c036d4d833fd671933e94f64ac33586017d885c89c5838f9e64bd683b454",
+                    _delta_update_indicator="create",
                 ),  # New record from the standardised table
                 generate_expected_harmonised_plans_case_inspector_row(
                     inspector_id="id3",
@@ -2011,6 +1338,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     appointmentDate=datetime(2026, 1, 3),
                     endDate=datetime(2026, 1, 4),
                     casework_fact_key="e428c036d4d833fd671933e94f64ac33586017d885c89c5838f9e64bd683b454",
+                    _delta_update_indicator="create",
                 ),  # New record from the standardised table
                 generate_expected_harmonised_plans_case_inspector_row(
                     inspector_id="id4",
@@ -2018,6 +1346,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     appointmentDate=datetime(2026, 1, 5),
                     endDate=datetime(2026, 2, 4),
                     casework_fact_key="e428c036d4d833fd671933e94f64ac33586017d885c89c5838f9e64bd683b454",
+                    _delta_update_indicator="create",
                 ),  # New record from the standardised table
                 generate_expected_harmonised_plans_case_inspector_row(
                     inspector_id="id5",
@@ -2025,6 +1354,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     appointmentDate=datetime(2026, 1, 6),
                     endDate=datetime(2026, 6, 2),
                     casework_fact_key="e428c036d4d833fd671933e94f64ac33586017d885c89c5838f9e64bd683b454",
+                    _delta_update_indicator="create",
                 ),  # New record from the standardised table
             ],
             schema=generate_expected_harmonised_plans_case_inspector_schema(),
@@ -2142,7 +1472,9 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     casework_fact_key="EXISTING_CASEWORK_FACT_KEY",
                 ),  # A row that already exists and is not included in the standardised data, so should be dropped from the output
             ],
-            schema=generate_expected_harmonised_plans_case_case_officer_schema(),
+            schema=generate_expected_harmonised_plans_case_case_officer_schema(
+                include_delta_update_indicator=False
+            ),
         )
         uncomparable_cols = ("ingestionDate", "case_case_officer_id")
         expected_harmonised_data = spark.createDataFrame(
@@ -2154,14 +1486,17 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     isActive="N",
                     casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
                     validTo=datetime(2025, 1, 1),
+                    _delta_update_indicator="update",
                 ),  # Out of date record for caseId2
                 generate_expected_harmonised_plans_case_case_officer_row(
                     caseOfficerId="aNewCaseOfficer",
                     casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                    _delta_update_indicator="create",
                 ),  # Current record for caseId 2
                 generate_expected_harmonised_plans_case_case_officer_row(
                     caseOfficerId="14e17eb7-c786-4b00-bae6-8b19cf15c8b9",
                     casework_fact_key="e428c036d4d833fd671933e94f64ac33586017d885c89c5838f9e64bd683b454",
+                    _delta_update_indicator="create",
                 ),  # New record from the standardised table
             ],
             schema=generate_expected_harmonised_plans_case_case_officer_schema(),
@@ -2314,7 +1649,9 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
                 ),  # A row that will be deleted
             ],
-            schema=generate_expected_harmonised_plans_plan_pause_schema(),
+            schema=generate_expected_harmonised_plans_plan_pause_schema(
+                include_delta_update_indicator=False
+            ),
         )
         uncomparable_cols = ("ingestionDate", "plan_pause_id")
         expected_harmonised_data = spark.createDataFrame(
@@ -2327,6 +1664,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     isActive="N",
                     casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
                     validTo=datetime(2025, 1, 1),
+                    _delta_update_indicator="update",
                 ),  # Out of date record for caseId2
                 generate_expected_harmonised_plans_plan_pause_row(
                     plan_pause_id=4,
@@ -2336,24 +1674,28 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     isActive="N",
                     casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
                     validTo=datetime(2025, 1, 1),
+                    _delta_update_indicator="update",
                 ),  # Out of date record for caseId2
                 generate_expected_harmonised_plans_plan_pause_row(
                     pause_id=44,
                     planPauseStartDate=datetime(2026, 12, 5, 12, 48, 14, 665000),
                     planPauseEndDate=datetime(2026, 12, 8, 12, 48, 14, 665000),
                     casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                    _delta_update_indicator="create",
                 ),  # Current record for caseId 2
                 generate_expected_harmonised_plans_plan_pause_row(
                     pause_id=46,
                     planPauseStartDate=datetime(2026, 12, 8, 12, 48, 14, 665000),
                     planPauseEndDate=datetime(2026, 12, 9, 12, 48, 14, 665000),
                     casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                    _delta_update_indicator="create",
                 ),  # Current record for caseId 2
                 generate_expected_harmonised_plans_plan_pause_row(
                     pause_id=47,
                     planPauseStartDate=datetime(2026, 12, 4, 12, 48, 14, 665000),
                     planPauseEndDate=datetime(2026, 12, 4, 12, 48, 14, 665000),
                     casework_fact_key="e428c036d4d833fd671933e94f64ac33586017d885c89c5838f9e64bd683b454",
+                    _delta_update_indicator="create",
                 ),  # New record from the standardised table
             ],
             schema=generate_expected_harmonised_plans_plan_pause_schema(),
@@ -2539,7 +1881,9 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     casework_fact_key="EXISTING_CASEWORK_FACT_KEY",
                 ),  # A row that already exists and is not included in the standardised data, so should be dropped from the output
             ],
-            schema=generate_expected_harmonised_plans_gateway3_submission_history_schema(),
+            schema=generate_expected_harmonised_plans_gateway3_submission_history_schema(
+                include_delta_update_indicator=False
+            ),
         )
         uncomparable_cols = ("ingestionDate", "gateway3_submission_history_id")
         expected_harmonised_data = spark.createDataFrame(
@@ -2553,6 +1897,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
                     isActive="N",
                     validTo=datetime(2025, 1, 1),
+                    _delta_update_indicator="update",
                 ),  # Out of date record for caseId2
                 generate_expected_harmonised_plans_gateway3_submission_history_row(
                     gateway3_submission_history_id=4,
@@ -2563,6 +1908,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
                     isActive="N",
                     validTo=datetime(2025, 1, 1),
+                    _delta_update_indicator="update",
                 ),  # Out of date record for caseId2
                 generate_expected_harmonised_plans_gateway3_submission_history_row(
                     gateway3_submission_id="submission-3",
@@ -2570,6 +1916,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     completionDate=datetime(2026, 12, 3, 12, 48, 14, 665000),
                     submittedDate=datetime(2026, 12, 5, 12, 48, 14, 665000),
                     casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                    _delta_update_indicator="create",
                 ),  # Current record for caseId 2
                 generate_expected_harmonised_plans_gateway3_submission_history_row(
                     gateway3_submission_id="submission-5",
@@ -2577,6 +1924,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     completionDate=datetime(2026, 12, 3, 12, 48, 14, 665000),
                     submittedDate=datetime(2026, 12, 4, 12, 48, 14, 665000),
                     casework_fact_key="1eead4d39b1db0adfef37c017fbbb6aa8ed1c5ba2a014b2358df7347ebf1409a",
+                    _delta_update_indicator="create",
                 ),  # New record for caseId 2
                 generate_expected_harmonised_plans_gateway3_submission_history_row(
                     gateway3_submission_id="submission-6",
@@ -2584,6 +1932,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     completionDate=datetime(2026, 12, 3, 12, 48, 14, 665000),
                     submittedDate=datetime(2026, 12, 4, 12, 48, 14, 665000),
                     casework_fact_key="e428c036d4d833fd671933e94f64ac33586017d885c89c5838f9e64bd683b454",
+                    _delta_update_indicator="create",
                 ),  # New record from the standardised table
             ],
             schema=generate_expected_harmonised_plans_gateway3_submission_history_schema(),
@@ -2694,10 +2043,11 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     None,
                     "N",
                     MOCK_TIMESTAMP,
+                    "update",
                 ),  # Modified row original value
-                (2, 4, "B", 5, 6, 18, "Y", None),  # Modified row new value
-                (4, 10, "D", 11, 12, 13, "Y", None),  # A new row
-                (5, 14, "E", 15, 16, 17, "Y", None),  # A new row
+                (2, 4, "B", 5, 6, 18, "Y", None, "create"),  # Modified row new value
+                (4, 10, "D", 11, 12, 13, "Y", None, "create"),  # A new row
+                (5, 14, "E", 15, 16, 17, "Y", None, "create"),  # A new row
             ],
             StructType(
                 [
@@ -2709,6 +2059,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                     StructField("d", IntegerType(), True),
                     StructField("isActive", StringType(), False),
                     StructField("validTo", TimestampType(), True),
+                    StructField("_delta_update_indicator", StringType(), False),
                 ]
             ),
         )
