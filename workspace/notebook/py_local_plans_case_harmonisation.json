@@ -20,7 +20,7 @@
 				"spark.dynamicAllocation.enabled": "false",
 				"spark.dynamicAllocation.minExecutors": "2",
 				"spark.dynamicAllocation.maxExecutors": "2",
-				"spark.autotune.trackingId": "03417e47-03e0-4f27-8fb6-47c4fe33017c"
+				"spark.autotune.trackingId": "4a118649-f9e5-4d12-b697-06e962999f42"
 			}
 		},
 		"metadata": {
@@ -83,6 +83,7 @@
 					"from odw.core.etl.transformation.harmonised.local_plans_case_harmonisation_process import (\n",
 					"    LocalPlansCaseHarmonisationProcess,\n",
 					")\n",
+					"from odw.core.etl.etl_result import ETLFailResult\n",
 					"from odw.core.util.logging_util import LoggingUtil\n",
 					"from pyspark.sql import SparkSession\n",
 					"from typing import Dict, Any, Union"
@@ -133,16 +134,11 @@
 			{
 				"cell_type": "code",
 				"source": [
-					"LoggingUtil().save_pipeline_logs(json.loads(etl_results.metadata.json()), event_name=\"Master_Pipeline_Logs_v2\")"
-				],
-				"execution_count": null
-			},
-			{
-				"cell_type": "code",
-				"source": [
-					"# Ensure the notebook fails if there is an ETL exception\n",
+					"# Not good practice but exceptions are suppressed to prevent the legacy pipeline from crashing\n",
+					"# The full stack trace is still printed here since it's easier to debug here than in app insights\n",
 					"if isinstance(etl_results, ETLFailResult):\n",
-					"    raise RuntimeError(etl_results.metadata.exception_trace)"
+					"    LoggingUtil().log_error(etl_results.metadata.exception)\n",
+					"    print(etl_results.metadata.exception_trace)"
 				],
 				"execution_count": null
 			},
