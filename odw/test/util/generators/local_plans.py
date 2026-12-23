@@ -518,7 +518,7 @@ def generate_expected_harmonised_plans_case_lpa_schema(
     include_delta_update_indicator: bool = True,
 ):
     cols = [
-        StructField("case_lpa_id", LongType(), True),  # todo clarify nullability
+        StructField("case_lpa_id", LongType(), False),  # todo clarify nullability
         StructField(
             "casework_fact_key", StringType(), True
         ),  # todo clarify nullability
