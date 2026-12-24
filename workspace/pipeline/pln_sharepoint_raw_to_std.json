@@ -18,12 +18,6 @@
 						"dependencyConditions": [
 							"Succeeded"
 						]
-					},
-					{
-						"activity": "Validate SharePoint Source",
-						"dependencyConditions": [
-							"Succeeded"
-						]
 					}
 				],
 				"policy": {
@@ -55,11 +49,17 @@
 							"type": "string"
 						},
 						"PipelineName": {
-							"value": "@pipeline().Pipeline",
+							"value": {
+								"value": "@pipeline().Pipeline",
+								"type": "Expression"
+							},
 							"type": "string"
 						},
 						"PipelineRunID": {
-							"value": "@pipeline().RunId",
+							"value": {
+								"value": "@pipeline().RunId",
+								"type": "Expression"
+							},
 							"type": "string"
 						},
 						"PipelineTriggerID": {
@@ -84,11 +84,17 @@
 							"type": "string"
 						},
 						"PipelineTriggeredbyPipelineName": {
-							"value": "@pipeline()?.TriggeredByPipelineName",
+							"value": {
+								"value": "@pipeline()?.TriggeredByPipelineName",
+								"type": "Expression"
+							},
 							"type": "string"
 						},
 						"PipelineTriggeredbyPipelineRunID": {
-							"value": "@pipeline()?.TriggeredByPipelineRunId",
+							"value": {
+								"value": "@pipeline()?.TriggeredByPipelineRunId",
+								"type": "Expression"
+							},
 							"type": "string"
 						}
 					},
@@ -261,8 +267,6 @@
 			{
 				"name": "Send SharePoint Standardised failed",
 				"type": "ExecutePipeline",
-				"state": "Inactive",
-				"onInactiveMarkAs": "Succeeded",
 				"dependsOn": [
 					{
 						"activity": "Execute SharePoint RAW to Standardised",
@@ -331,7 +335,7 @@
 					{
 						"activity": "Send SharePoint Standardised failed",
 						"dependencyConditions": [
-							"Succeeded"
+							"Completed"
 						]
 					}
 				],
@@ -342,30 +346,6 @@
 						"type": "Expression"
 					},
 					"errorCode": "SHAREPOINT_RAW_TO_STD_FAILED"
-				}
-			},
-			{
-				"name": "Validate SharePoint Source",
-				"type": "IfCondition",
-				"dependsOn": [],
-				"userProperties": [],
-				"typeProperties": {
-					"expression": {
-						"value": "@contains(\n    createArray(\n        'planning_body_list_sharepoint',\n        'case_officer_teams_sharepoint',\n        'inspector_id_map_sharepoint',\n        'inspector_post_decision_quality_assurance_sharepoint',\n        'high_court_sharepoint'\n    ),\n    trim(pipeline().parameters.source_name)\n)",
-						"type": "Expression"
-					},
-					"ifFalseActivities": [
-						{
-							"name": "Fail1",
-							"type": "Fail",
-							"dependsOn": [],
-							"userProperties": [],
-							"typeProperties": {
-								"message": "@concat(     'Invalid SharePoint source_name: ',     pipeline().parameters.source_name )",
-								"errorCode": "INVALID_SHAREPOINT_SOURCE"
-							}
-						}
-					]
 				}
 			}
 		],
