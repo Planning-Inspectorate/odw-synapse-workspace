@@ -175,8 +175,11 @@ class ETLProcess(ABC):
         run_id = kwargs.pop("orchestration_run_id", None)
         entity_name = kwargs.pop("orchestration_entity_name", None)
         stage_name = kwargs.pop("orchestration_stage_name", None)
-        metadata_manager = MetadataManager(
-            self.spark, run_id, entity_name, stage_name, kwargs
+        log_metadata = kwargs.pop("log_metadata", True)
+        metadata_manager = (
+            MetadataManager(self.spark, run_id, entity_name, stage_name, kwargs)
+            if log_metadata is not False
+            else None
         )
 
         def generate_failure_result(
@@ -198,7 +201,8 @@ class ETLProcess(ABC):
                 )
             )
 
-        metadata_manager.create()
+        if metadata_manager:
+            metadata_manager.create()
 
         try:
             source_data_map = self.load_data(**kwargs)
@@ -213,11 +217,13 @@ class ETLProcess(ABC):
                 etl_start_time, str(e), traceback.format_exc()
             )
             LoggingUtil().log_error(failure_result)
-            metadata_manager.update(failure_result)
+            if metadata_manager:
+                metadata_manager.update(failure_result)
             return failure_result
         if isinstance(etl_result, ETLFailResult):
             LoggingUtil().log_error(etl_result)
-            metadata_manager.update(etl_result)
+            if metadata_manager:
+                metadata_manager.update(etl_result)
             return etl_result
         self._log_data_to_write(data_to_write)
         try:
@@ -231,7 +237,9 @@ class ETLProcess(ABC):
                 table_name=", ".join(data_to_write.keys()),
             )
             LoggingUtil().log_error(failure_result)
-            metadata_manager.update(failure_result)
+            if metadata_manager:
+                metadata_manager.update(failure_result)
             return failure_result
-        metadata_manager.update(etl_result)
+        if metadata_manager:
+            metadata_manager.update(etl_result)
         return etl_result
