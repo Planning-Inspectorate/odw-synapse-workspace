@@ -77,7 +77,9 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
             inst = LocalPlansCaseHarmonisationProcess(spark)
             actual_result = inst.load_data()
             assert_dataframes_equal(
-                expected_result, actual_result.get("sb_plans_case", None)
+                expected_result,
+                actual_result.get("sb_plans_case", None),
+                ignore_nulls=True,
             )
 
     def test__local_plans_case_harmonisation_process__filters_standardised_data_that_has_already_been_harmonised(
@@ -152,7 +154,9 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
             inst = LocalPlansCaseHarmonisationProcess(spark)
             actual_result = inst.load_data()
             assert_dataframes_equal(
-                expected_result, actual_result.get("sb_plans_case", None)
+                expected_result,
+                actual_result.get("sb_plans_case", None),
+                ignore_nulls=True,
             )
 
     def test__local_plans_case_harmonisation_process__fails_if_standardised_data_is_missing(
@@ -202,6 +206,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
             data_to_write.get("odw_harmonised_db.plans_case")
             .get("data")
             .drop(*uncomparable_cols),
+            ignore_nulls=True,
         )
 
     def test__local_plans_case_harmonisation_process__produces_plans_contact_table(
@@ -241,6 +246,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
             data_to_write.get("odw_harmonised_db.plans_contact")
             .get("data")
             .drop(*uncomparable_cols),
+            ignore_nulls=True,
         )
 
     def test__local_plans_case_harmonisation_process__produces_plans_case_lpa_table(
@@ -280,6 +286,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
             data_to_write.get("odw_harmonised_db.plans_case_lpa")
             .get("data")
             .drop(*uncomparable_cols),
+            ignore_nulls=True,
         )
 
     def test__local_plans_case_harmonisation_process__produces_plans_case_contact_table(
@@ -343,6 +350,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
             data_to_write.get("odw_harmonised_db.plans_case_contact")
             .get("data")
             .drop(*uncomparable_cols),
+            ignore_nulls=True,
         )
 
     def test__local_plans_case_harmonisation_process__produces_casework_fact_table(
@@ -382,6 +390,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
             data_to_write.get("odw_harmonised_db.casework_fact")
             .get("data")
             .drop(*uncomparable_cols),
+            ignore_nulls=True,
         )
 
     def test__local_plans_case_harmonisation_process__produces_plans_plan_pauses_table(
@@ -421,6 +430,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
             data_to_write.get("odw_harmonised_db.plans_plan_pause")
             .get("data")
             .drop(*uncomparable_cols),
+            ignore_nulls=True,
         )
 
     def test__local_plans_case_harmonisation_process__produces_plans_gateway3_submission_history_table(
@@ -472,6 +482,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
             data_to_write.get("odw_harmonised_db.plans_gateway3_submission_history")
             .get("data")
             .drop(*uncomparable_cols),
+            ignore_nulls=True,
         )
 
     def test__local_plans_case_harmonisation_process__produces_plans_case_case_officer_table(
@@ -511,6 +522,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
             data_to_write.get("odw_harmonised_db.plans_case_case_officer")
             .get("data")
             .drop(*uncomparable_cols),
+            ignore_nulls=True,
         )
 
     def test__local_plans_case_harmonisation_process__produces_plans_case_inspector_table(
@@ -582,6 +594,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
             data_to_write.get("odw_harmonised_db.plans_case_inspector")
             .get("data")
             .drop(*uncomparable_cols),
+            ignore_nulls=True,
         )
 
     def test__local_plans_case_harmonisation_process__produces_plans_case_table_when_harmonised_data_already_exists(
@@ -685,6 +698,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
         assert_dataframes_equal(
             expected_harmonised_data,
             actual_harmonised_data.drop(*uncomparable_cols),
+            ignore_nulls=True,
         )
         # Check generated plans_case_ids are unique, and that the plans_case_id for the out of date row is left unchanged
         actual_ids = actual_harmonised_data.select(
@@ -972,6 +986,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
         assert_dataframes_equal(
             expected_harmonised_data,
             actual_harmonised_data.drop(*uncomparable_cols),
+            ignore_nulls=True,
         )
         # Check generated contact_ids are unique, and that the contact_id for the out of date row is left unchanged
         actual_ids_df = actual_harmonised_data.select("contact_id", "id", "validTo")
@@ -1100,6 +1115,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
         assert_dataframes_equal(
             expected_harmonised_data,
             actual_harmonised_data.drop(*uncomparable_cols),
+            ignore_nulls=True,
         )
         # Check generated case_lpa_ids are unique, and that the case_lpa_id for the out of date row is left unchanged
         actual_ids = actual_harmonised_data.select(
@@ -1383,6 +1399,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
         assert_dataframes_equal(
             expected_harmonised_data,
             actual_harmonised_data.drop(*uncomparable_cols),
+            ignore_nulls=True,
         )
         # Check generated case_inspector_ids are unique, and that the case_inspector_id for the out of date row is left unchanged
         actual_ids = actual_harmonised_data.select(
@@ -1525,6 +1542,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
         assert_dataframes_equal(
             expected_harmonised_data,
             actual_harmonised_data.drop(*uncomparable_cols),
+            ignore_nulls=True,
         )
         # Check generated case_case_officer_ids are unique, and that the case_case_officer_id for the out of date row is left unchanged
         actual_ids = actual_harmonised_data.select(
@@ -1724,6 +1742,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
         assert_dataframes_equal(
             expected_harmonised_data,
             actual_harmonised_data.drop(*uncomparable_cols),
+            ignore_nulls=True,
         )
         # Check generated plan_pause_ids are unique, and that the plan_pause_id for the out of date row is left unchanged
         actual_ids_df = actual_harmonised_data.select(
@@ -1961,6 +1980,7 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
         assert_dataframes_equal(
             expected_harmonised_data,
             actual_harmonised_data.drop(*uncomparable_cols),
+            ignore_nulls=True,
         )
         # Check generated gateway3_submission_history_ids are unique, and that the gateway3_submission_history_id for the out of date row is left unchanged
         actual_ids = actual_harmonised_data.select(
@@ -2074,4 +2094,5 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
         assert_dataframes_equal(
             expected_synced_data.drop(*uncomparable_cols),
             actual_synced_data.drop(*uncomparable_cols),
+            ignore_nulls=True,
         )

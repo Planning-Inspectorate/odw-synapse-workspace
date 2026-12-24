@@ -55,7 +55,7 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
                 table_name=f"{self._TABLE_PREFIX}{table_name}",
                 file_format="delta",
             )
-        except AnalysisException:
+        except AnalysisException as e:
             LoggingUtil().log_info(
                 f"Failed to load the harmonised table '{self.HARMONISED_DB}.{table_name}', assuming the table does not exist"
             )
@@ -68,7 +68,11 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
             return standardised_data
         existing_harmonised_message_ids = reduce(
             DataFrame.unionByName,
-            [data.select("message_id") for data in harmonised_data_with_entries],
+            [
+                data.select("message_id")
+                for data in harmonised_data_with_entries
+                if "message_id" in data.columns
+            ],
         ).distinct()
         return standardised_data.join(
             existing_harmonised_message_ids,
@@ -339,7 +343,11 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
             contact_data["message_id"],
             "casework_fact_id",
         )
-        return self._harmonise_table(joined)
+        harmonised = self._harmonise_table(joined)
+        harmonised = harmonised.withColumn(
+            "case_contact_id", F.monotonically_increasing_id()
+        )
+        return harmonised
 
     def _harmonise_casework_fact(self, data: DataFrame):
         harmonised_data = data.withColumns(
@@ -356,10 +364,12 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
                 "caseworkType": F.lit("local-plan"),
                 "status": F.lit(None).cast(StringType()),
                 "createdDate": F.col("createdDate").cast(TimestampType()),
+                "updatedDate": F.lit(None).cast(TimestampType()),
             }
         ).select(
             "casework_fact_id",
             "casework_fact_key",
+            "updatedDate",
             "sourceUid",
             "reference",
             "caseworkType",
@@ -367,7 +377,13 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
             "status",
             "message_id",
         )
-        return self._harmonise_table(harmonised_data).drop("SourceSystemID")
+        harmonised_data = self._harmonise_table(harmonised_data)
+        harmonised_data = harmonised_data.drop("SourceSystemID").drop("message_id")
+        # Other ODW processeses have already written to this table, which create columns in title case
+        harmonised_data = harmonised_data.withColumnRenamed(
+            "isActive", "IsActive"
+        ).withColumnRenamed("validTo", "ValidTo")
+        return harmonised_data
 
     def _enrich_with_casework_fact(self, data: DataFrame, casework_fact: DataFrame):
         return data.join(
@@ -408,19 +424,19 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
         local_plans_id_col: str,
     ):
         if not existing_data:
-            return new_data.withColumns(
-                {
-                    odw_id_col: F.monotonically_increasing_id(),
-                    "_delta_update_indicator": F.lit("create"),
-                }
-            )
+            cols_to_add = {
+                "_delta_update_indicator": F.lit("create"),
+            }
+            if odw_id_col != "casework_fact_id":
+                cols_to_add[odw_id_col] = F.monotonically_increasing_id()
+            return new_data.withColumns(cols_to_add)
         freshness_col = "isOldData"
         admin_cols = (
             # ODW metadata cols
             "ODTSourceSystem",
             "SourceSystemID",
             "ingestionDate",
-            "message_id",
+            "message_id",  # commented out
             "validTo",
             "RowID",
             "isActive",
@@ -436,19 +452,39 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
             new_data_enriched, allowMissingColumns=True
         )
         # Set the odw primary key column for the new records
-        combined_data = combined_data.withColumn(
-            odw_id_col,
-            F.when(F.col(freshness_col), F.col(odw_id_col)).otherwise(
-                F.monotonically_increasing_id()
-            ),
-        )
+        if odw_id_col != "casework_fact_id":
+            combined_data = combined_data.withColumn(
+                odw_id_col,
+                F.when(F.col(freshness_col), F.col(odw_id_col)).otherwise(
+                    F.monotonically_increasing_id()
+                ),
+            )
+        else:
+            combined_data_rdd = combined_data.rdd.zipWithIndex().map(
+                lambda row_idx: (*row_idx[0], row_idx[1] + 1)
+            )
+            combined_data_schema = combined_data.schema.add(
+                StructField("_new_casework_fact_id", IntegerType(), nullable=False)
+            )
+            combined_data = self.spark.createDataFrame(
+                combined_data_rdd, schema=combined_data_schema
+            )
+            combined_data = combined_data.withColumn(
+                odw_id_col,
+                F.when(F.col(freshness_col), F.col(odw_id_col)).otherwise(
+                    F.col("_new_casework_fact_id")
+                ),
+            ).drop("_new_casework_fact_id")
         # Select only the active records - these records may need to be updated and marked as inactive
         combined_data = combined_data.filter(F.col("isActive") == "Y")
         non_admin_cols = set(combined_data.schema.names).difference(admin_cols)
         # combined_data = combined_data.dropDuplicates(list(non_admin_cols))
         if "casework_fact_key" in combined_data.columns:
             # Drop all old data rows whose casework_fact_key does not occur in the new data
-            casework_fact_key_counter = Window.partitionBy("casework_fact_key")
+            partition_cols = [
+                "casework_fact_key"
+            ]  # + (["message_id"] if "message_id" in combined_data.columns else [])
+            casework_fact_key_counter = Window.partitionBy(partition_cols)
             combined_data = combined_data.withColumn(
                 "_casework_fact_key_count_in_new_data",
                 F.count(F.when(~F.col("isOldData"), 1)).over(casework_fact_key_counter),
@@ -547,12 +583,25 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
             raise RuntimeError(
                 "Standardised local plans case data was not loaded by load_data"
             )
-        # Generate base tables
+        # Generate base tables. Note casework_fact already exists and is defined as an integer, so cannot use monotonically_increasing_id to generate an id
         standardised_data_with_plan_case_id = standardised_data.withColumns(
             {
                 "plans_case_id": F.monotonically_increasing_id(),
-                "casework_fact_id": F.monotonically_increasing_id(),
             }
+        )
+        standardised_data_with_plan_case_id_rdd = (
+            standardised_data_with_plan_case_id.rdd.zipWithIndex().map(
+                lambda row_idx: (*row_idx[0], row_idx[1] + 1)
+            )
+        )
+        standardised_data_with_plan_case_id_schema = (
+            standardised_data_with_plan_case_id.schema.add(
+                StructField("casework_fact_id", IntegerType(), nullable=False)
+            )
+        )
+        standardised_data_with_plan_case_id = self.spark.createDataFrame(
+            standardised_data_with_plan_case_id_rdd,
+            schema=standardised_data_with_plan_case_id_schema,
         )
         harmonised_tables: Dict[str, DataFrame] = {
             table_name: self._harmonise(standardised_data_with_plan_case_id, table_name)
@@ -620,9 +669,13 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
                     f"Attempted to run _add_new_records_to_harmonised_table but the new harmonised records were missing for '{table_name}'"
                 )
             harmonised_tables[table_name] = self._add_new_records_to_harmonised_table(
-                existing_harmonised_data, new_harmonised_data, odw_id_col, lp_id_col
+                existing_harmonised_data,
+                new_harmonised_data,
+                odw_id_col,
+                lp_id_col,
             )
         # Run an additional pass to ensure contacts with no more active case contacts are set as inactive
+        # TODO delete this, message_id means elements do not get deleted
         harmonised_tables["plans_contact"] = (
             self._sync_active_contacts_with_case_contacts(
                 harmonised_tables["plans_contact"],

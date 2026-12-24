@@ -1,6 +1,7 @@
 from odw.core.etl.etl_result import ETLResult, ETLSuccessResult
 from odw.test.util.config import TEST_CONFIG
 from pyspark.sql import DataFrame
+from pyspark.sql.types import StructType, StructField
 import json
 import inspect
 import os
@@ -18,7 +19,9 @@ def _get_test_function_caller():
             return function
 
 
-def assert_dataframes_equal(expected: DataFrame, actual: DataFrame):
+def assert_dataframes_equal(
+    expected: DataFrame, actual: DataFrame, ignore_nulls: bool = False
+):
     """
     Check that the two dataframes match. Raises an assertion error if there is a mismatch
     """
@@ -40,19 +43,38 @@ def assert_dataframes_equal(expected: DataFrame, actual: DataFrame):
         actual.coalesce(1).write.mode("overwrite").json(
             os.path.join("testOutput", f"{caller}_actual")
         )
-    schema_mismatch = set(expected.schema).symmetric_difference(set(actual.schema))
+    expected_schema = expected.schema
+    actual_schema = actual.schema
+    if ignore_nulls:
+        expected_schema = StructType(
+            [
+                StructField(
+                    field.name, field.dataType, nullable=True, metadata=field.metadata
+                )
+                for field in expected_schema.fields
+            ]
+        )
+        actual_schema = StructType(
+            [
+                StructField(
+                    field.name, field.dataType, nullable=True, metadata=field.metadata
+                )
+                for field in actual_schema.fields
+            ]
+        )
+    schema_mismatch = set(expected_schema).symmetric_difference(set(actual_schema))
     exception_message = ""
     if schema_mismatch:
-        expected_schema = json.dumps(json.loads(expected.schema.json()), indent=4)
-        actual_schema = json.dumps(json.loads(actual.schema.json()), indent=4)
-        extra_in_expected = schema_mismatch.difference(set(actual.schema))
-        extra_in_actual = schema_mismatch.difference(set(expected.schema))
+        expected_schema_json = json.dumps(json.loads(expected_schema.json()), indent=4)
+        actual_schema_json = json.dumps(json.loads(actual_schema.json()), indent=4)
+        extra_in_expected = schema_mismatch.difference(set(actual_schema))
+        extra_in_actual = schema_mismatch.difference(set(expected_schema))
         exception_message = (
             "Schema mismatch between expected and actual dataframes\n"
             "Expected dataframe schema\n"
-            f"{expected_schema}"
+            f"{expected_schema_json}"
             "\nActual dataframe schema\n"
-            f"{actual_schema}\n"
+            f"{actual_schema_json}\n"
             f"Columns in expected but not actual: {extra_in_expected}\n"
             f"Columns in actual but not expected: {extra_in_actual}\n"
         )

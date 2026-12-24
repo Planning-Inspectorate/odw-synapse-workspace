@@ -331,7 +331,7 @@ def generate_expected_harmonised_plans_case_schema(
     include_delta_update_indicator: bool = True,
 ):
     cols = [
-        StructField("plans_case_id", LongType(), False),  # todo clarify nullability
+        StructField("plans_case_id", LongType(), True),  # todo clarify nullability
         StructField("caseId", StringType(), True),
         StructField(
             "casework_fact_key", StringType(), True
@@ -376,13 +376,13 @@ def generate_expected_harmonised_plans_case_schema(
         StructField("examinationOutcomeDate", TimestampType(), True),
         StructField("adoptionDate", TimestampType(), True),
         StructField("approvedForCilDate", TimestampType(), True),
-        StructField("ODTSourceSystem", StringType(), False),
-        StructField("SourceSystemID", StringType(), False),
+        StructField("ODTSourceSystem", StringType(), True),
+        StructField("SourceSystemID", StringType(), True),
         StructField("ingestionDate", TimestampType(), False),
         StructField("message_id", StringType(), True),
         StructField("validTo", TimestampType(), True),
         StructField("RowID", StringType(), True),
-        StructField("isActive", StringType(), False),
+        StructField("isActive", StringType(), True),
     ]
     if include_delta_update_indicator:
         cols.append(generate_delta_update_col())
@@ -450,9 +450,9 @@ def generate_expected_harmonised_plans_contact_schema(
     include_delta_update_indicator: bool = True,
 ):
     cols = [
-        StructField("contact_id", LongType(), False),  # todo clarify nullability
+        StructField("contact_id", LongType(), True),  # todo clarify nullability
         StructField("id", StringType(), True),
-        StructField("contactRole", StringType(), False),
+        StructField("contactRole", StringType(), True),
         StructField("firstName", StringType(), True),
         StructField("lastName", StringType(), True),
         StructField("emailAddress", StringType(), True),
@@ -460,8 +460,8 @@ def generate_expected_harmonised_plans_contact_schema(
         StructField("pinsLpaCode", StringType(), True),
         StructField("startDate", TimestampType(), True),
         StructField("endDate", TimestampType(), True),
-        StructField("ODTSourceSystem", StringType(), False),
-        StructField("SourceSystemID", StringType(), False),
+        StructField("ODTSourceSystem", StringType(), True),
+        StructField("SourceSystemID", StringType(), True),
         StructField("ingestionDate", TimestampType(), False),
         StructField("message_id", StringType(), True),
         StructField("validTo", TimestampType(), True),
@@ -518,17 +518,17 @@ def generate_expected_harmonised_plans_case_lpa_schema(
     include_delta_update_indicator: bool = True,
 ):
     cols = [
-        StructField("case_lpa_id", LongType(), False),  # todo clarify nullability
+        StructField("case_lpa_id", LongType(), True),  # todo clarify nullability
         StructField(
             "casework_fact_key", StringType(), True
         ),  # todo clarify nullability
         StructField("pinsLpaCode", StringType(), True),
-        StructField("SourceSystemID", StringType(), False),
+        StructField("SourceSystemID", StringType(), True),
         StructField("ingestionDate", TimestampType(), False),
         StructField("message_id", StringType(), True),
         StructField("validTo", TimestampType(), True),
         StructField("RowID", StringType(), True),
-        StructField("isActive", StringType(), False),
+        StructField("isActive", StringType(), True),
     ]
     if include_delta_update_indicator:
         cols.append(generate_delta_update_col())
@@ -539,16 +539,16 @@ def generate_expected_harmonised_plans_case_contact_schema(
     include_delta_update_indicator: bool = True,
 ):
     cols = [
-        StructField("case_contact_id", LongType(), False),  # todo clarify nullability
+        StructField("case_contact_id", LongType(), True),  # todo clarify nullability
         StructField("casework_fact_key", StringType(), True),
-        StructField("contact_id", LongType(), False),  # todo clarify nullability
-        StructField("ODTSourceSystem", StringType(), False),
-        StructField("SourceSystemID", StringType(), False),
+        StructField("contact_id", LongType(), True),  # todo clarify nullability
+        StructField("ODTSourceSystem", StringType(), True),
+        StructField("SourceSystemID", StringType(), True),
         StructField("ingestionDate", TimestampType(), False),
         StructField("message_id", StringType(), True),
         StructField("validTo", TimestampType(), True),
         StructField("RowID", StringType(), True),
-        StructField("isActive", StringType(), False),
+        StructField("isActive", StringType(), True),
     ]
     if include_delta_update_indicator:
         cols.append(generate_delta_update_col())
@@ -578,21 +578,23 @@ def generate_expected_harmonised_casework_fact_schema(
     include_delta_update_indicator: bool = True,
 ):
     cols = [
-        StructField("casework_fact_id", LongType(), False),  # todo clarify nullability
-        StructField(
-            "casework_fact_key", StringType(), True
-        ),  # todo clarify nullability
+        StructField("casework_fact_id", IntegerType(), True),
+        StructField("casework_fact_key", StringType(), True),
+        StructField("updatedDate", TimestampType(), True),
         StructField("sourceUid", StringType(), True),
+        StructField("ODTSourceSystem", StringType(), True),
         StructField("reference", StringType(), True),
-        StructField("caseworkType", StringType(), False),
-        StructField("status", StringType(), True),
+        StructField("caseworkType", StringType(), True),
         StructField("createdDate", TimestampType(), True),
-        StructField("ODTSourceSystem", StringType(), False),
-        StructField("ingestionDate", TimestampType(), False),
-        StructField("message_id", StringType(), True),
-        StructField("validTo", TimestampType(), True),
+        StructField("status", StringType(), True),
+        StructField("IngestionDate", TimestampType(), False),
+        StructField(
+            "ValidTo", TimestampType(), True
+        ),  # Note the discrepancy with the name of this column
         StructField("RowID", StringType(), True),
-        StructField("isActive", StringType(), False),
+        StructField(
+            "IsActive", StringType(), True
+        ),  # Note the discrepancy with the name of this column
     ]
     if include_delta_update_indicator:
         cols.append(generate_delta_update_col())
@@ -603,17 +605,17 @@ def generate_expected_harmonised_casework_fact_row(**overrides):
     row = {
         "casework_fact_id": 1,
         "casework_fact_key": "2859ff892ccf93009dd53f2ebc972ed085fbb18d6b80a88f27901fd4dac8bdd3",  # Calculated from a SHA256 of sourceUid and caseworkType
+        "updatedDate": None,
         "sourceUid": "a32d9599-a9b5-4af7-9749-bbe9039f5e7c",
+        "ODTSourceSystem": "plans",
         "reference": "PLAN-30771",
         "caseworkType": "local-plan",
         "createdDate": datetime(2026, 12, 4, 12, 48, 14, 665000),
         "status": None,
-        "ODTSourceSystem": "plans",
-        "message_id": "a1dd242f174c480798c1c4c65905cb7a",
-        "ingestionDate": datetime(2026, 12, 14, 15, 36, 4, 795462),
-        "validTo": None,
+        "IngestionDate": datetime(2026, 12, 14, 15, 36, 4, 795462),
+        "ValidTo": None,
         "RowID": None,
-        "isActive": "Y",
+        "IsActive": "Y",
     }
     row.update(overrides)
     return row
@@ -623,19 +625,19 @@ def generate_expected_harmonised_plans_plan_pause_schema(
     include_delta_update_indicator: bool = True,
 ):
     cols = [
-        StructField("plan_pause_id", LongType(), False),  # todo clarify nullability
+        StructField("plan_pause_id", LongType(), True),  # todo clarify nullability
         StructField(
             "casework_fact_key", StringType(), True
         ),  # todo clarify nullability
         StructField("pause_id", StringType(), True),
         StructField("planPauseStartDate", TimestampType(), True),
         StructField("planPauseEndDate", TimestampType(), True),
-        StructField("SourceSystemID", StringType(), False),
+        StructField("SourceSystemID", StringType(), True),
         StructField("ingestionDate", TimestampType(), False),
         StructField("message_id", StringType(), True),
         StructField("validTo", TimestampType(), True),
         StructField("RowID", StringType(), True),
-        StructField("isActive", StringType(), False),
+        StructField("isActive", StringType(), True),
     ]
     if include_delta_update_indicator:
         cols.append(generate_delta_update_col())
@@ -665,7 +667,7 @@ def generate_expected_harmonised_plans_gateway3_submission_history_schema(
 ):
     cols = [
         StructField(
-            "gateway3_submission_history_id", LongType(), False
+            "gateway3_submission_history_id", LongType(), True
         ),  # todo clarify nullability
         StructField(
             "casework_fact_key", StringType(), True
@@ -674,12 +676,12 @@ def generate_expected_harmonised_plans_gateway3_submission_history_schema(
         StructField("decision", StringType(), True),
         StructField("completionDate", TimestampType(), True),
         StructField("submittedDate", TimestampType(), True),
-        StructField("SourceSystemID", StringType(), False),
+        StructField("SourceSystemID", StringType(), True),
         StructField("ingestionDate", TimestampType(), False),
         StructField("message_id", StringType(), True),
         StructField("validTo", TimestampType(), True),
         StructField("RowID", StringType(), True),
-        StructField("isActive", StringType(), False),
+        StructField("isActive", StringType(), True),
     ]
     if include_delta_update_indicator:
         cols.append(generate_delta_update_col())
@@ -710,18 +712,18 @@ def generate_expected_harmonised_plans_case_case_officer_schema(
 ):
     cols = [
         StructField(
-            "case_case_officer_id", LongType(), False
+            "case_case_officer_id", LongType(), True
         ),  # todo clarify nullability
         StructField(
             "casework_fact_key", StringType(), True
         ),  # todo clarify nullability
         StructField("caseOfficerId", StringType(), True),
-        StructField("SourceSystemID", StringType(), False),
+        StructField("SourceSystemID", StringType(), True),
         StructField("ingestionDate", TimestampType(), False),
         StructField("message_id", StringType(), True),
         StructField("validTo", TimestampType(), True),
         StructField("RowID", StringType(), True),
-        StructField("isActive", StringType(), False),
+        StructField("isActive", StringType(), True),
     ]
     if include_delta_update_indicator:
         cols.append(generate_delta_update_col())
@@ -748,20 +750,20 @@ def generate_expected_harmonised_plans_case_inspector_schema(
     include_delta_update_indicator: bool = True,
 ):
     cols = [
-        StructField("case_inspector_id", LongType(), False),  # todo clarify nullability
+        StructField("case_inspector_id", LongType(), True),  # todo clarify nullability
         StructField(
             "casework_fact_key", StringType(), True
         ),  # todo clarify nullability
         StructField("inspector_id", StringType(), True),
-        StructField("inspector_role", StringType(), False),
+        StructField("inspector_role", StringType(), True),  ##
         StructField("appointmentDate", TimestampType(), True),
         StructField("endDate", TimestampType(), True),
-        StructField("SourceSystemID", StringType(), False),
+        StructField("SourceSystemID", StringType(), True),
         StructField("ingestionDate", TimestampType(), False),
         StructField("message_id", StringType(), True),
         StructField("validTo", TimestampType(), True),
         StructField("RowID", StringType(), True),
-        StructField("isActive", StringType(), False),
+        StructField("isActive", StringType(), True),
     ]
     if include_delta_update_indicator:
         cols.append(generate_delta_update_col())

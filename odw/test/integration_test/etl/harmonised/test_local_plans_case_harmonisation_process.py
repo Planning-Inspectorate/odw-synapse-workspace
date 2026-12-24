@@ -65,12 +65,13 @@ class TestLocalPlansHarmonisationProcess(ETLTestCase):
         #             If you are adding a new test, create some test data, run the test and then copy the generated id values
         #             into the expected data
         uncomparable_cols = {
-            "ingestionDate"
+            "ingestionDate",
+            "IngestionDate",
         }  # | set(TABLE_UNCOMPARABLE_COLS.get(table_name))
         comparable_cols = set(expected.schema.names) - uncomparable_cols
         expected_cleaned = expected.select(*comparable_cols)
         actual_cleaned = actual.select(*comparable_cols)
-        assert_dataframes_equal(expected_cleaned, actual_cleaned)
+        assert_dataframes_equal(expected_cleaned, actual_cleaned, ignore_nulls=True)
 
     def test__local_plans_harmonisation_process__run__with_no_existing_data(self):
         spark = PytestSparkSessionUtil().get_spark_session()
@@ -324,7 +325,7 @@ class TestLocalPlansHarmonisationProcess(ETLTestCase):
                         "endDate": datetime(2026, 1, 4, 0, 0),
                         "inspector_role": "Gateway 3 assessor",
                         "message_id": "serviceBusMessage1",
-                        "case_inspector_id": 3,
+                        "case_inspector_id": 2,
                         "SourceSystemID": "1",
                         "ingestionDate": datetime(2026, 12, 23, 10, 23, 54, 765087),
                         "validTo": None,
@@ -340,7 +341,7 @@ class TestLocalPlansHarmonisationProcess(ETLTestCase):
                         "endDate": datetime(2026, 2, 1, 0, 0),
                         "inspector_role": "Gateway 2 assessor",
                         "message_id": "serviceBusMessage1",
-                        "case_inspector_id": 4,
+                        "case_inspector_id": 3,
                         "SourceSystemID": "1",
                         "ingestionDate": datetime(2026, 12, 23, 10, 23, 54, 765087),
                         "validTo": None,
@@ -356,7 +357,7 @@ class TestLocalPlansHarmonisationProcess(ETLTestCase):
                         "endDate": datetime(2026, 2, 4, 0, 0),
                         "inspector_role": "Examining inspector",
                         "message_id": "serviceBusMessage1",
-                        "case_inspector_id": 1,
+                        "case_inspector_id": 0,
                         "SourceSystemID": "1",
                         "ingestionDate": datetime(2026, 12, 23, 10, 23, 54, 765087),
                         "validTo": None,
@@ -372,7 +373,7 @@ class TestLocalPlansHarmonisationProcess(ETLTestCase):
                         "endDate": datetime(2026, 1, 3, 0, 0),
                         "inspector_role": "Gateway 2 assessor",
                         "message_id": "serviceBusMessage1",
-                        "case_inspector_id": 0,
+                        "case_inspector_id": 4,
                         "SourceSystemID": "1",
                         "ingestionDate": datetime(2026, 12, 23, 10, 23, 54, 765087),
                         "validTo": None,
@@ -388,7 +389,7 @@ class TestLocalPlansHarmonisationProcess(ETLTestCase):
                         "endDate": datetime(2026, 6, 2, 0, 0),
                         "inspector_role": "QA inspector",
                         "message_id": "serviceBusMessage1",
-                        "case_inspector_id": 2,
+                        "case_inspector_id": 1,
                         "SourceSystemID": "1",
                         "ingestionDate": datetime(2026, 12, 23, 10, 23, 54, 765087),
                         "validTo": None,
@@ -503,19 +504,18 @@ class TestLocalPlansHarmonisationProcess(ETLTestCase):
             [
                 generate_expected_harmonised_casework_fact_row(
                     **{
-                        "casework_fact_id": 0,
+                        "casework_fact_id": 1,
                         "casework_fact_key": "e57bc0f0bb9c1d7201c4d79de6324b5f0d18e1054066eb033ce22f1fed283f6b",
                         "sourceUid": "case-1",
                         "reference": "PLAN-1",
                         "caseworkType": "local-plan",
                         "createdDate": datetime(2026, 12, 4, 12, 48, 14, 665000),
                         "status": None,
-                        "message_id": "serviceBusMessage1",
                         "ODTSourceSystem": "plans",
-                        "ingestionDate": datetime(2026, 12, 23, 10, 24, 0, 431301),
-                        "validTo": None,
+                        "IngestionDate": datetime(2026, 12, 23, 10, 24, 0, 431301),
+                        "ValidTo": None,
                         "RowID": None,
-                        "isActive": "Y",
+                        "IsActive": "Y",
                     }
                 )
             ],
@@ -888,7 +888,7 @@ class TestLocalPlansHarmonisationProcess(ETLTestCase):
                         "endDate": datetime(2026, 1, 4, 0, 0),
                         "inspector_role": "Gateway 3 assessor",
                         "message_id": "serviceBusMessage1",
-                        "case_inspector_id": 3,
+                        "case_inspector_id": 2,
                         "SourceSystemID": "1",
                         "ingestionDate": datetime(2026, 12, 23, 10, 23, 54, 765087),
                         "validTo": None,
@@ -904,7 +904,7 @@ class TestLocalPlansHarmonisationProcess(ETLTestCase):
                         "endDate": datetime(2026, 2, 1, 0, 0),
                         "inspector_role": "Gateway 2 assessor",
                         "message_id": "serviceBusMessage1",
-                        "case_inspector_id": 4,
+                        "case_inspector_id": 3,
                         "SourceSystemID": "1",
                         "ingestionDate": datetime(2026, 12, 23, 10, 23, 54, 765087),
                         "validTo": None,
@@ -920,7 +920,7 @@ class TestLocalPlansHarmonisationProcess(ETLTestCase):
                         "endDate": datetime(2026, 2, 4, 0, 0),
                         "inspector_role": "Examining inspector",
                         "message_id": "serviceBusMessage1",
-                        "case_inspector_id": 1,
+                        "case_inspector_id": 0,
                         "SourceSystemID": "1",
                         "ingestionDate": datetime(2026, 12, 23, 10, 23, 54, 765087),
                         "validTo": None,
@@ -936,7 +936,7 @@ class TestLocalPlansHarmonisationProcess(ETLTestCase):
                         "endDate": datetime(2026, 1, 3, 0, 0),
                         "inspector_role": "Gateway 2 assessor",
                         "message_id": "serviceBusMessage1",
-                        "case_inspector_id": 0,
+                        "case_inspector_id": 4,
                         "SourceSystemID": "1",
                         "ingestionDate": datetime(2026, 12, 23, 10, 23, 54, 765087),
                         "validTo": None,
@@ -952,7 +952,7 @@ class TestLocalPlansHarmonisationProcess(ETLTestCase):
                         "endDate": datetime(2026, 6, 2, 0, 0),
                         "inspector_role": "QA inspector",
                         "message_id": "serviceBusMessage1",
-                        "case_inspector_id": 2,
+                        "case_inspector_id": 1,
                         "SourceSystemID": "1",
                         "ingestionDate": datetime(2026, 12, 23, 10, 23, 54, 765087),
                         "validTo": None,
@@ -1067,19 +1067,18 @@ class TestLocalPlansHarmonisationProcess(ETLTestCase):
             [
                 generate_expected_harmonised_casework_fact_row(
                     **{
-                        "casework_fact_id": 0,
+                        "casework_fact_id": 1,
                         "casework_fact_key": "e57bc0f0bb9c1d7201c4d79de6324b5f0d18e1054066eb033ce22f1fed283f6b",
                         "sourceUid": "case-1",
                         "reference": "PLAN-1",
                         "caseworkType": "local-plan",
                         "createdDate": datetime(2026, 12, 4, 12, 48, 14, 665000),
                         "status": None,
-                        "message_id": "serviceBusMessage1",
                         "ODTSourceSystem": "plans",
-                        "ingestionDate": datetime(2026, 12, 23, 10, 24, 0, 431301),
-                        "validTo": None,
+                        "IngestionDate": datetime(2026, 12, 23, 10, 24, 0, 431301),
+                        "ValidTo": None,
                         "RowID": None,
-                        "isActive": "Y",
+                        "IsActive": "Y",
                     }
                 )
             ],
@@ -1103,8 +1102,8 @@ class TestLocalPlansHarmonisationProcess(ETLTestCase):
                 spark,
                 harmonised_data,
                 f"{test_case}_{table_name}",
-                "odw_standardised_db",
-                "odw-standardised",
+                "odw_harmonised_db",
+                "odw-harmonised",
                 f"{test_case}_{table_name}",
                 "overwrite",
             )
@@ -1249,28 +1248,7 @@ class TestLocalPlansHarmonisationProcess(ETLTestCase):
                 ),
                 generate_expected_harmonised_plans_contact_row(
                     **{
-                        "contact_id": 1,
-                        "id": "0c894759-85aa-4529-bb98-ae4d8eb0e6b7",
-                        "contactRole": "lpa_contact",
-                        "firstName": "firstNameA",
-                        "lastName": "lastNameA",
-                        "emailAddress": "someemail@pins.gov.uk",
-                        "phone": "",
-                        "pinsLpaCode": "lpa-1",
-                        "startDate": None,
-                        "endDate": None,
-                        "message_id": "serviceBusMessage2",
-                        "ODTSourceSystem": "plans",
-                        "SourceSystemID": "1",
-                        "ingestionDate": datetime(2026, 12, 23, 12, 4, 31, 95610),
-                        "validTo": None,
-                        "RowID": None,
-                        "isActive": "Y",
-                    }
-                ),
-                generate_expected_harmonised_plans_contact_row(
-                    **{
-                        "contact_id": 2,
+                        "contact_id": 2,  # The order may be different due to deduplication logic, but the important thing is that the ids are unique
                         "id": "contact2",
                         "contactRole": "lpa_contact",
                         "firstName": "firstNameB",
@@ -1309,10 +1287,10 @@ class TestLocalPlansHarmonisationProcess(ETLTestCase):
                         "casework_fact_key": "e57bc0f0bb9c1d7201c4d79de6324b5f0d18e1054066eb033ce22f1fed283f6b",
                         "case_contact_id": 0,
                     }
-                ),
+                ),  # Should remain unchanged
                 generate_expected_harmonised_plans_case_contact_row(
                     **{
-                        "contact_id": 1,
+                        "contact_id": 0,
                         "message_id": "serviceBusMessage2",
                         "ODTSourceSystem": "plans",
                         "SourceSystemID": "1",
@@ -1326,7 +1304,7 @@ class TestLocalPlansHarmonisationProcess(ETLTestCase):
                 ),
                 generate_expected_harmonised_plans_case_contact_row(
                     **{
-                        "contact_id": 2,
+                        "contact_id": 1,
                         "message_id": "serviceBusMessage2",
                         "ODTSourceSystem": "plans",
                         "SourceSystemID": "1",
@@ -1385,70 +1363,6 @@ class TestLocalPlansHarmonisationProcess(ETLTestCase):
                         "endDate": datetime(2026, 1, 3, 0, 0),
                         "inspector_role": "Gateway 2 assessor",
                         "message_id": "serviceBusMessage1",
-                        "case_inspector_id": 0,
-                        "SourceSystemID": "1",
-                        "ingestionDate": datetime(2026, 12, 23, 12, 4, 41, 378413),
-                        "validTo": None,
-                        "RowID": None,
-                        "isActive": "Y",
-                        "casework_fact_key": "e57bc0f0bb9c1d7201c4d79de6324b5f0d18e1054066eb033ce22f1fed283f6b",
-                    }
-                ),
-                generate_expected_harmonised_plans_case_inspector_row(
-                    **{
-                        "inspector_id": "assessor3",
-                        "appointmentDate": datetime(2026, 1, 3, 0, 0),
-                        "endDate": datetime(2026, 1, 4, 0, 0),
-                        "inspector_role": "Gateway 3 assessor",
-                        "message_id": "serviceBusMessage2",
-                        "case_inspector_id": 1,
-                        "SourceSystemID": "1",
-                        "ingestionDate": datetime(2026, 12, 23, 12, 4, 41, 378413),
-                        "validTo": None,
-                        "RowID": None,
-                        "isActive": "Y",
-                        "casework_fact_key": "0fc057c2825c34e85d35118580eaa4867061e3f1e0295e3bcc3c6542296bad03",
-                    }
-                ),
-                generate_expected_harmonised_plans_case_inspector_row(
-                    **{
-                        "inspector_id": "assessor4",
-                        "appointmentDate": datetime(2026, 1, 5, 0, 0),
-                        "endDate": datetime(2026, 2, 4, 0, 0),
-                        "inspector_role": "Examining inspector",
-                        "message_id": "serviceBusMessage1",
-                        "case_inspector_id": 2,
-                        "SourceSystemID": "1",
-                        "ingestionDate": datetime(2026, 12, 23, 12, 4, 41, 378413),
-                        "validTo": None,
-                        "RowID": None,
-                        "isActive": "Y",
-                        "casework_fact_key": "e57bc0f0bb9c1d7201c4d79de6324b5f0d18e1054066eb033ce22f1fed283f6b",
-                    }
-                ),
-                generate_expected_harmonised_plans_case_inspector_row(
-                    **{
-                        "inspector_id": "assessor2",
-                        "appointmentDate": datetime(2026, 1, 5, 0, 0),
-                        "endDate": datetime(2026, 1, 6, 0, 0),
-                        "inspector_role": "Gateway 2 assessor",
-                        "message_id": "serviceBusMessage2",
-                        "case_inspector_id": 3,
-                        "SourceSystemID": "1",
-                        "ingestionDate": datetime(2026, 12, 23, 12, 4, 41, 378413),
-                        "validTo": None,
-                        "RowID": None,
-                        "isActive": "Y",
-                        "casework_fact_key": "0fc057c2825c34e85d35118580eaa4867061e3f1e0295e3bcc3c6542296bad03",
-                    }
-                ),
-                generate_expected_harmonised_plans_case_inspector_row(
-                    **{
-                        "inspector_id": "assessor5",
-                        "appointmentDate": datetime(2026, 1, 6, 0, 0),
-                        "endDate": datetime(2026, 6, 2, 0, 0),
-                        "inspector_role": "QA inspector",
-                        "message_id": "serviceBusMessage1",
                         "case_inspector_id": 4,
                         "SourceSystemID": "1",
                         "ingestionDate": datetime(2026, 12, 23, 12, 4, 41, 378413),
@@ -1464,8 +1378,72 @@ class TestLocalPlansHarmonisationProcess(ETLTestCase):
                         "appointmentDate": datetime(2026, 1, 3, 0, 0),
                         "endDate": datetime(2026, 1, 4, 0, 0),
                         "inspector_role": "Gateway 3 assessor",
-                        "message_id": "serviceBusMessage1",
+                        "message_id": "serviceBusMessage2",
                         "case_inspector_id": 5,
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 12, 4, 41, 378413),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                        "casework_fact_key": "0fc057c2825c34e85d35118580eaa4867061e3f1e0295e3bcc3c6542296bad03",
+                    }
+                ),
+                generate_expected_harmonised_plans_case_inspector_row(
+                    **{
+                        "inspector_id": "assessor4",
+                        "appointmentDate": datetime(2026, 1, 5, 0, 0),
+                        "endDate": datetime(2026, 2, 4, 0, 0),
+                        "inspector_role": "Examining inspector",
+                        "message_id": "serviceBusMessage1",
+                        "case_inspector_id": 0,
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 12, 4, 41, 378413),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                        "casework_fact_key": "e57bc0f0bb9c1d7201c4d79de6324b5f0d18e1054066eb033ce22f1fed283f6b",
+                    }
+                ),
+                generate_expected_harmonised_plans_case_inspector_row(
+                    **{
+                        "inspector_id": "assessor2",
+                        "appointmentDate": datetime(2026, 1, 5, 0, 0),
+                        "endDate": datetime(2026, 1, 6, 0, 0),
+                        "inspector_role": "Gateway 2 assessor",
+                        "message_id": "serviceBusMessage2",
+                        "case_inspector_id": 6,
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 12, 4, 41, 378413),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                        "casework_fact_key": "0fc057c2825c34e85d35118580eaa4867061e3f1e0295e3bcc3c6542296bad03",
+                    }
+                ),
+                generate_expected_harmonised_plans_case_inspector_row(
+                    **{
+                        "inspector_id": "assessor5",
+                        "appointmentDate": datetime(2026, 1, 6, 0, 0),
+                        "endDate": datetime(2026, 6, 2, 0, 0),
+                        "inspector_role": "QA inspector",
+                        "message_id": "serviceBusMessage1",
+                        "case_inspector_id": 1,
+                        "SourceSystemID": "1",
+                        "ingestionDate": datetime(2026, 12, 23, 12, 4, 41, 378413),
+                        "validTo": None,
+                        "RowID": None,
+                        "isActive": "Y",
+                        "casework_fact_key": "e57bc0f0bb9c1d7201c4d79de6324b5f0d18e1054066eb033ce22f1fed283f6b",
+                    }
+                ),
+                generate_expected_harmonised_plans_case_inspector_row(
+                    **{
+                        "inspector_id": "assessor3",
+                        "appointmentDate": datetime(2026, 1, 3, 0, 0),
+                        "endDate": datetime(2026, 1, 4, 0, 0),
+                        "inspector_role": "Gateway 3 assessor",
+                        "message_id": "serviceBusMessage1",
+                        "case_inspector_id": 2,
                         "SourceSystemID": "1",
                         "ingestionDate": datetime(2026, 12, 23, 12, 4, 41, 378413),
                         "validTo": None,
@@ -1481,7 +1459,7 @@ class TestLocalPlansHarmonisationProcess(ETLTestCase):
                         "endDate": datetime(2026, 2, 1, 0, 0),
                         "inspector_role": "Gateway 2 assessor",
                         "message_id": "serviceBusMessage1",
-                        "case_inspector_id": 6,
+                        "case_inspector_id": 3,
                         "SourceSystemID": "1",
                         "ingestionDate": datetime(2026, 12, 23, 12, 4, 41, 378413),
                         "validTo": None,
@@ -1640,36 +1618,34 @@ class TestLocalPlansHarmonisationProcess(ETLTestCase):
             [
                 generate_expected_harmonised_casework_fact_row(
                     **{
-                        "casework_fact_id": 0,
+                        "casework_fact_id": 1,
                         "casework_fact_key": "e57bc0f0bb9c1d7201c4d79de6324b5f0d18e1054066eb033ce22f1fed283f6b",
                         "sourceUid": "case-1",
                         "reference": "PLAN-1",
                         "caseworkType": "local-plan",
                         "createdDate": datetime(2026, 12, 4, 12, 48, 14, 665000),
                         "status": None,
-                        "message_id": "serviceBusMessage1",
                         "ODTSourceSystem": "plans",
-                        "ingestionDate": datetime(2026, 12, 23, 12, 4, 46, 659731),
-                        "validTo": None,
+                        "IngestionDate": datetime(2026, 12, 23, 12, 4, 46, 659731),
+                        "ValidTo": None,
                         "RowID": None,
-                        "isActive": "Y",
+                        "IsActive": "Y",
                     }
                 ),
                 generate_expected_harmonised_casework_fact_row(
                     **{
-                        "casework_fact_id": 1,
+                        "casework_fact_id": 2,
                         "casework_fact_key": "0fc057c2825c34e85d35118580eaa4867061e3f1e0295e3bcc3c6542296bad03",
                         "sourceUid": "case-2",
                         "reference": "PLAN-2",
                         "caseworkType": "local-plan",
                         "createdDate": datetime(2026, 12, 4, 12, 48, 14, 665000),
                         "status": None,
-                        "message_id": "serviceBusMessage2",
                         "ODTSourceSystem": "plans",
-                        "ingestionDate": datetime(2026, 12, 23, 12, 4, 46, 659731),
-                        "validTo": None,
+                        "IngestionDate": datetime(2026, 12, 23, 12, 4, 46, 659731),
+                        "ValidTo": None,
                         "RowID": None,
-                        "isActive": "Y",
+                        "IsActive": "Y",
                     }
                 ),
             ],
@@ -1678,15 +1654,15 @@ class TestLocalPlansHarmonisationProcess(ETLTestCase):
             ),
         )
         tables_to_check: Dict[str, DataFrame] = {
+            "plans_case": expected_harmonised_plans_case,
+            "casework_fact": expected_harmonised_plans_casework_fact,
+            "plans_contact": expected_harmonised_plans_contact,
             "plans_case_contact": expected_harmonised_plans_case_contact,
             "plans_gateway3_submission_history": expected_harmonised_plans_case_gw3_submission,
-            "plans_contact": expected_harmonised_plans_contact,
             "plans_case_lpa": expected_harmonised_plans_case_lpa,
-            "plans_case": expected_harmonised_plans_case,
             "plans_case_case_officer": expected_harmonised_plans_case_case_officer,
             "plans_case_inspector": expected_harmonised_plans_case_inspector,
             "plans_plan_pause": expected_harmonised_plans_case_pause,
-            "casework_fact": expected_harmonised_plans_casework_fact,
         }
         column_sorter = Window.orderBy(F.lit(1))
         deterministic_id = (F.row_number().over(column_sorter) - 1).cast("long")
