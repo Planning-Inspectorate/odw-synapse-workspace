@@ -171,6 +171,52 @@ class TestLocalPlansCaseHarmonisationProcess(SparkTestCase):
                 inst = LocalPlansCaseHarmonisationProcess(spark)
                 inst.load_data()
 
+    def test__local_plans_case_harmonisation_process__filters_casework_fact_for_local_plans_data(
+        self,
+    ):
+        spark = PytestSparkSessionUtil().get_spark_session()
+        mock_standardised_data = spark.createDataFrame(
+            [generate_standardised_row()],
+            schema=generate_standardised_schema(),
+        )
+        mock_casework_fact_data = spark.createDataFrame(
+            [
+                generate_expected_harmonised_casework_fact_row(),  # A local plans row
+                generate_expected_harmonised_casework_fact_row(
+                    caseworkType="crown-development"
+                ),
+            ],
+            schema=generate_expected_harmonised_casework_fact_schema(
+                include_delta_update_indicator=False
+            ),
+        )
+        expected_loaded_caseswork_fact_data = spark.createDataFrame(
+            [
+                generate_expected_harmonised_casework_fact_row(),
+            ],
+            schema=generate_expected_harmonised_casework_fact_schema(
+                include_delta_update_indicator=False
+            ),
+        )
+
+        def mock_load_dataframe(inst, **kwargs):
+            database_name = kwargs.get("database_name")
+            table_name = kwargs.get("table_name")
+            if database_name == "odw_standardised_db" and table_name == "sb_plans_case":
+                return mock_standardised_data
+            if database_name == "odw_harmonised_db" and table_name == "casework_fact":
+                return mock_casework_fact_data
+            return None
+
+        with mock.patch.object(SynapseTableDataIO, "read", mock_load_dataframe):
+            inst = LocalPlansCaseHarmonisationProcess(spark)
+            actual_result = inst.load_data()
+            assert_dataframes_equal(
+                expected_loaded_caseswork_fact_data,
+                actual_result.get("harmonised_casework_fact", None),
+                ignore_nulls=True,
+            )
+
     def test__local_plans_case_harmonisation_process__produces_plans_case_table(self):
         spark = PytestSparkSessionUtil().get_spark_session()
         mock_standardised_data = spark.createDataFrame(

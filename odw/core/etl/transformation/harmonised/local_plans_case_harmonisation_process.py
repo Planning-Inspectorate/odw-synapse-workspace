@@ -63,16 +63,16 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
     def _filter_new_standardised_data(
         self, standardised_data: DataFrame, all_harmonised_data: Iterable[DataFrame]
     ) -> DataFrame:
-        harmonised_data_with_entries = [data for data in all_harmonised_data if data]
+        harmonised_data_with_entries = [
+            data.select("message_id")
+            for data in all_harmonised_data
+            if data and "message_id" in data.columns
+        ]
         if not harmonised_data_with_entries:
             return standardised_data
         existing_harmonised_message_ids = reduce(
             DataFrame.unionByName,
-            [
-                data.select("message_id")
-                for data in harmonised_data_with_entries
-                if "message_id" in data.columns
-            ],
+            harmonised_data_with_entries,
         ).distinct()
         return standardised_data.join(
             existing_harmonised_message_ids,
@@ -87,6 +87,12 @@ class LocalPlansCaseHarmonisationProcess(HarmonisationProcess):
             f"harmonised_{table_name}": self._try_load_harmonised_table(table_name)
             for table_name in self.HARMONISED_TABLES
         }
+        casework_fact = harmonised_data.get("harmonised_casework_fact", None)
+        if casework_fact:
+            # Only select relevant casework fact entries
+            harmonised_data["harmonised_casework_fact"] = casework_fact.filter(
+                F.col("caseworkType") == "local-plan"
+            )
         # Load the standardised data
         try:
             standardised_data = SynapseTableDataIO().read(
