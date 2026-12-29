@@ -1166,8 +1166,24 @@ class TestHorizonPurviewFQNBuilder:
             entity_name="service-user",
             file_name=None,
         )
-        assert "/odw-raw/ServiceBus/service-user/" in fqn
-        assert "archive" not in fqn
+        assert fqn == (
+            "https://teststorage.dfs.core.windows.net/odw-raw/ServiceBus/service-user/"
+            "{Year}-{Month}-{Day}/"
+            "service-user_{Year}-{Month}-{Day}T{Hour}_{Minute}_{Second}.{N}+{N}.json"
+        )
+
+    def test__build_fqn__service_bus_appeal_has_exact_fqn(self):
+        fqn = _build_asset_qualified_name_from_params(
+            storage_host="pinsstodwdevuks9h80mb.dfs.core.windows.net",
+            source_folder="ServiceBus",
+            entity_name="appeal-has",
+            file_name=None,
+        )
+        assert fqn == (
+            "https://pinsstodwdevuks9h80mb.dfs.core.windows.net/odw-raw/ServiceBus/appeal-has/"
+            "{Year}-{Month}-{Day}/"
+            "appeal-has_{Year}-{Month}-{Day}T{Hour}_{Minute}_{Second}.{N}+{N}.json"
+        )
 
     def test__build_fqn__service_bus_appeal_s78_exact_fqn(self):
         fqn = _build_asset_qualified_name_from_params(
@@ -1179,7 +1195,7 @@ class TestHorizonPurviewFQNBuilder:
         expected = (
             "https://pinsstodwdevuks9h80mb.dfs.core.windows.net/odw-raw/ServiceBus/appeal-s78/"
             "{Year}-{Month}-{Day}/"
-            "appeal-s{N}_{Year}-{Month}-{Day}T{Hour}:{N}:{N}.{N}+{N}.json"
+            "appeal-s{N}_{Year}-{Month}-{Day}T{Hour}_{Minute}_{Second}.{N}+{N}.json"
         )
         assert fqn == expected
 
@@ -1193,7 +1209,7 @@ class TestHorizonPurviewFQNBuilder:
         expected = (
             "https://pinsstodwdevuks9h80mb.dfs.core.windows.net/odw-raw/ServiceBus/s51-advice/"
             "{Year}-{Month}-{Day}/"
-            "s{N}-advice_{Year}-{Month}-{Day}T{Hour}:{N}:{N}.{N}+{N}.json"
+            "s{N}-advice_{Year}-{Month}-{Day}T{Hour}_{Minute}_{Second}.{N}+{N}.json"
         )
         assert fqn == expected
 
